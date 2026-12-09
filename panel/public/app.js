@@ -296,7 +296,7 @@ async function customersPage(p){
  const editor=add(p,'div',null,'proposal-editor'),grid=add(b,'div');
  function draw(){clear(grid);const q=search.value.trim().toLowerCase();table(grid,['Cliente / empresa','Tipo','Contato','Cidade','Situação','Ações'],rows.filter(c=>[c.display_name,c.full_name,c.company_name,c.trade_name,c.phone,c.document,c.email].join(' ').toLowerCase().includes(q)),(r,c)=>{const n=cell(r,customerLabel(c));if(c.full_name&&c.full_name!==customerLabel(c))add(n,'small',c.full_name,'sub');cell(r,c.person_type==='PJ'?'Jurídica':c.person_type==='PF'?'Física':'A definir');const con=cell(r,c.phone||'—');add(con,'small',c.email||'','sub');cell(r,[c.city,c.state].filter(Boolean).join(' / ')||'—');badge(cell(r,''),c.reviewed&&!missingCustomer(c).length?'Revisado':'Pendente',c.reviewed&&!missingCustomer(c).length?'':'warn');btn(cell(r,''),'Abrir ficha',()=>edit(c),'secondary')});}
  search.oninput=draw;draw();
- if(selected){const t=(await list('luiza_threads',{select:'id,customer_name,phone,channel',...scope(),id:'eq.'+selected,limit:'1'}))[0];if(t){const phone=digitsOnly(t.phone);const linked=(await list('exe_proposals',{select:'customer_profile_id',...scope(),thread_id:'eq.'+t.id,limit:'1'}))[0]?.customer_profile_id;let c=rows.find(x=>x.id===linked||(phone&&x.phone===phone));if(!c&&(linked||phone))c=(await list('exe_customers',{select:customerColumns,...scope(),...(linked?{id:'eq.'+linked}:{phone:'eq.'+phone}),limit:'1'}))[0];if(c&&!rows.some(x=>x.id===c.id))rows.unshift(c);edit(c||null,t)}}
+ if(selected){const direct=rows.find(x=>x.id===selected);if(direct)edit(direct);else{const t=(await list('luiza_threads',{select:'id,customer_name,phone,channel',...scope(),id:'eq.'+selected,limit:'1'}))[0];if(t){const phone=digitsOnly(t.phone);const linked=(await list('exe_proposals',{select:'customer_profile_id',...scope(),thread_id:'eq.'+t.id,limit:'1'}))[0]?.customer_profile_id;let c=rows.find(x=>x.id===linked||(phone&&x.phone===phone));if(!c&&(linked||phone))c=(await list('exe_customers',{select:customerColumns,...scope(),...(linked?{id:'eq.'+linked}:{phone:'eq.'+phone}),limit:'1'}))[0];if(c&&!rows.some(x=>x.id===c.id))rows.unshift(c);edit(c||null,t)}else{const profile=(await list('exe_customers',{select:customerColumns,...scope(),id:'eq.'+selected,limit:'1'}))[0];if(profile){if(!rows.some(x=>x.id===profile.id))rows.unshift(profile);edit(profile)}}}}
  function edit(c,context=null){
   clear(editor);const panel=box(editor,c?'Ficha de cliente':'Novo cadastro comercial','Informe dados fornecidos pelo cliente. CPF/CNPJ e endereço são opcionais para proposta; confira-os quando necessários.');
   const f=add(panel,'form',null,'formgrid');
@@ -317,7 +317,8 @@ async function customersPage(p){
   const actions=add(f,'div',null,'actions wide');const save=add(actions,'button','Salvar cadastro','primary');save.type='submit';btn(actions,'Cancelar',()=>clear(editor),'ghost');
   if(context)btn(actions,'Voltar à conversa',()=>go('chat',context.id),'ghost');
   if(context&&c)btn(actions,'Ver proposta',()=>go('proposals',context.id),'secondary');
-  const history=add(panel,'div');if(c){add(history,'p','Propostas vinculadas','sub');list('exe_proposals',{select:'id,title,status,thread_id,updated_at',...scope(),customer_profile_id:'eq.'+c.id,order:'updated_at.desc',limit:'100'}).then(items=>{if(!history.isConnected)return;table(history,['Proposta','Situação','Atualizada',''],items,(r,x)=>{cell(r,x.title);cell(r,{DRAFT:'Rascunho',PRICED:'Com valores',APPROVED:'Revisada'}[x.status]);cell(r,dt(x.updated_at));if(x.thread_id)btn(cell(r,''),'Abrir',()=>go('proposals',x.thread_id),'secondary')})}).catch(()=>add(history,'p','Não foi possível consultar propostas.','sub'))}
+  if(c)btn(actions,'Nova proposta',()=>go('proposals',c.id),'secondary');
+  const history=add(panel,'div');if(c){add(history,'p','Propostas vinculadas','sub');list('exe_proposals',{select:'id,title,status,thread_id,updated_at',...scope(),customer_profile_id:'eq.'+c.id,order:'updated_at.desc',limit:'100'}).then(items=>{if(!history.isConnected)return;table(history,['Proposta','Situação','Atualizada',''],items,(r,x)=>{cell(r,x.title);cell(r,{DRAFT:'Rascunho',PRICED:'Com valores',APPROVED:'Revisada'}[x.status]);cell(r,dt(x.updated_at));btn(cell(r,''),'Abrir',()=>go('proposals',x.id),'secondary')})}).catch(()=>add(history,'p','Não foi possível consultar propostas.','sub'))}
   f.onsubmit=async e=>{e.preventDefault();save.disabled=true;try{
    const d={display_name:display.value.trim(),full_name:name.value.trim(),person_type:type.value,company_name:company.value.trim(),trade_name:trade.value.trim(),document:doc.value.toUpperCase().replace(/[^A-Z0-9]/g,''),phone:digitsOnly(phone.value)||null,email:email.value.trim(),postal_code:digitsOnly(cep.value),state:uf.value,city:city.value.trim(),address:addr.value.trim(),notes:notes.value.trim(),reviewed:reviewed.checked};
    if(!d.display_name)throw Error('Informe o nome de exibição.');
@@ -346,17 +347,45 @@ async function proposalsPage(p){
  const editor=add(p,'div',null,'proposal-editor');
  const grid=add(b,'div');
  function draw(){clear(grid);const query=search.value.toLowerCase().trim();table(grid,['Projeto / cliente','Situação','Valor único','Mensalidade','Atualização','Ações'],rows.filter(x=>(filter.value==='all'||x.status===filter.value)&&[x.title,x.customer_name,findCustomer(x.customer_profile_id)?customerLabel(findCustomer(x.customer_profile_id)):''].join(' ').toLowerCase().includes(query)),(tr,x)=>{
-  const c=cell(tr,x.title);add(c,'div',findCustomer(x.customer_profile_id)?customerLabel(findCustomer(x.customer_profile_id)):x.customer_name,'sub');badge(cell(tr,''),labels[x.status]||x.status,x.status==='DRAFT'?'warn':'neutral');cell(tr,x.price==null?'A definir':money(x.price));cell(tr,x.recurring_price==null?'—':money(x.recurring_price));cell(tr,dt(x.updated_at));const a=cell(tr,'');btn(a,'Revisar',()=>edit(x),'secondary');btn(a,'Conversa',()=>go('chat',x.thread_id),'ghost');
+  const c=cell(tr,x.title);add(c,'div',findCustomer(x.customer_profile_id)?customerLabel(findCustomer(x.customer_profile_id)):x.customer_name,'sub');badge(cell(tr,''),labels[x.status]||x.status,x.status==='DRAFT'?'warn':'neutral');cell(tr,x.price==null?'A definir':money(x.price));cell(tr,x.recurring_price==null?'—':money(x.recurring_price));cell(tr,dt(x.updated_at));const a=cell(tr,'');btn(a,'Revisar',()=>edit(x),'secondary');if(x.thread_id)btn(a,'Conversa',()=>go('chat',x.thread_id),'ghost');
  })}
  search.oninput=draw;filter.onchange=draw;draw();
- const linked=selected?rows.find(x=>x.thread_id===selected):null;if(linked)edit(linked);else if(selected)add(editor,'p','Ainda não existe proposta registrada para este atendimento.','notice');
+ 
+  btn(b,'+ Nova proposta',()=>newDraft(),'primary');
+  const linked=selected?rows.find(x=>x.thread_id===selected||x.id===selected):null;
+  if(linked)edit(linked);
+  else if(selected){
+   let c=findCustomer(selected);
+   if(c)newDraft(c);
+   else{
+    const t=(await list('luiza_threads',{select:'id,customer_name,phone',...scope(),id:'eq.'+selected,limit:'1'}))[0];
+    if(t){
+     c=customers.find(c=>c.phone&&c.phone===digitsOnly(t.phone));
+     if(c)newDraft(c,t);else{const b=box(editor,'Atendimento sem proposta','Cadastre o cliente para iniciar uma proposta comercial.');btn(b,'Abrir cadastro',()=>go('crm',t.id),'primary')}
+    }else{
+     const p=(await list('exe_proposals',{select:'id,thread_id,customer_profile_id,customer_name,title,scope,price,recurring_price,payment_terms,delivery_terms,status,created_at,updated_at',...scope(),id:'eq.'+selected,limit:'1'}))[0];
+     if(p){rows.unshift(p);if(p.customer_profile_id&&!findCustomer(p.customer_profile_id)){const c=(await list('exe_customers',{select:customerColumns,...scope(),id:'eq.'+p.customer_profile_id,limit:'1'}))[0];if(c)customers.unshift(c)}edit(p)}
+    }
+   }
+  }
+  function newDraft(c=null,thread=null){
+   clear(editor);const panel=box(editor,'Nova proposta comercial','Crie um rascunho manual para um cliente cadastrado. Nenhuma mensagem será enviada automaticamente.');
+   if(!customers.length){btn(panel,'Cadastrar cliente',()=>go('crm'),'primary');return;}
+   const form=add(panel,'form',null,'formgrid');
+   const client=select(form,'Cliente',[['','Selecione o cliente'],...customers.map(x=>[x.id,customerLabel(x)+' · '+(x.phone||x.email||'Sem contato')])],c?.id||'',true);client.required=true;if(thread)client.disabled=true;
+   const title=field(form,'Título','text','',true);title.required=true;title.maxLength=160;
+   const scopeField=field(form,'Escopo e requisitos','textarea','',true);scopeField.required=true;scopeField.maxLength=6000;
+   const actions=add(form,'div',null,'actions wide');const save=add(actions,'button','Criar rascunho','primary');save.type='submit';btn(actions,'Cancelar',()=>clear(editor),'ghost');
+   form.onsubmit=async e=>{e.preventDefault();save.disabled=true;try{const c=findCustomer(client.value);if(!c||!title.value.trim()||!scopeField.value.trim())throw Error('Informe cliente, título e escopo.');const saved=await write('exe_proposals','POST',null,{tenant_id:me.tenant_id,thread_id:thread?.id||null,customer_profile_id:c.id,customer_name:customerLabel(c).slice(0,160),title:title.value.trim(),scope:scopeField.value.trim()});rows.unshift(saved);draw();edit(saved);note('Rascunho criado.')}catch(e){note(error(e))}finally{save.disabled=false}};
+  }
+
  function edit(x){
   clear(editor);
   const panel=box(editor,'Revisar proposta','Cliente: '+(findCustomer(x.customer_profile_id)?customerLabel(findCustomer(x.customer_profile_id)):x.customer_name));
    const f=add(panel,'form',null,'formgrid');
    const client=select(f,'Cadastro comercial vinculado',[['','Selecionar cliente'],...customers.map(c=>[c.id,customerLabel(c)+' · '+(c.phone||c.email||'Sem contato')])],x.customer_profile_id||'',true);
    const summary=add(f,'div',null,'wide');function showCustomer(){clear(summary);const c=findCustomer(client.value);if(c){for(const line of customerDetails(c))add(summary,'p',line,'sub');const missing=missingCustomer(c);if(missing.length||!c.reviewed)add(summary,'p','Cadastro pendente de conferência'+(missing.length?': '+missing.join(', '):'.'),'notice')}else add(summary,'p','Vincule a ficha de cliente para incluir os dados na proposta.','notice')}
-   client.onchange=showCustomer;showCustomer();if(x.thread_id)btn(f,'Abrir cadastro do cliente',()=>go('crm',x.thread_id),'secondary wide');
+   client.onchange=showCustomer;showCustomer();if(x.thread_id||x.customer_profile_id)btn(f,'Abrir cadastro do cliente',()=>go('crm',x.customer_profile_id||x.thread_id),'secondary wide');
   const title=field(f,'Título da proposta','text',x.title,true);title.required=true;title.maxLength=160;
   const content=field(f,'Escopo e requisitos','textarea',x.scope,true);content.required=true;content.maxLength=6000;content.classList.add('proposal-scope');
   const price=field(f,'Valor do projeto (R$)','number',x.price??'');price.min='0';price.max='9999999999.99';price.step='0.01';
