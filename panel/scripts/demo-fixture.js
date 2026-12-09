@@ -63,5 +63,5 @@ async function rpc(name,args={}){
  if(name==='luiza_worker_status')return {assistant_name:'Assistente',assistant_title:'Atendimento',ai_enabled:true,auto_whatsapp_enabled:true,worker_enabled:true,worker_state:'idle',queued:0,running:0,job_state:null};
  throw Error('Demonstração de leitura: nenhuma mensagem, transferência ou alteração real é executada.');
 }
-function logout(){window.location.href='/'}
+function logout(){window.location.href='/demo.html?view=dashboard'}
 function renderWhatsAppPhoto(parent){add(parent,'small','Anexos reais não são disponibilizados na demonstração.','sub')}
