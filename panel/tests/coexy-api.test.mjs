@@ -28,3 +28,10 @@ test('empty automatic reply cannot send a header alone',async()=>{
  await assert.rejects(()=>sendText(channel,{...job,kind:'ai',body:'   '},async()=>{hits++;return res({})}),/invalid_message/);
  assert.equal(hits,0);
 });
+
+test('custom tenant identity is used for automatic WhatsApp headers',async()=>{
+ await sendText(channel,{...job,kind:'ai',author_name:'Clara - Comercial'},async(_url,opts)=>{
+  assert.equal(JSON.parse(opts.body).text.body,'*Clara - Comercial*\n\nResposta teste');
+  return res({messages:[{id:'wamid.mock'}]});
+ });
+});

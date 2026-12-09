@@ -33,7 +33,7 @@ export default async function handler(req){
   if(!key?.trim()){if(auto)return reply(200,{state:'skipped'});return reply(409,{message:'Cadastre OPENAI_API_KEY no servidor.'})}
   if(auto&&!service?.trim())return reply(200,{state:'skipped'});
   const credential=auto?service:token,options=auto?{apiKey:service,bearer:service}:{};
-  const [preferences]=await list('luiza_preferences',{select:'company_name,tone,instructions,ai_enabled,auto_web_enabled,greeting_policy,response_style,unknown_policy,handoff_rules,business_hours,max_reply_chars',tenant_id:'eq.'+actor.tenant_id,limit:'1'},credential,options);
+  const [preferences]=await list('luiza_preferences',{select:'assistant_name,assistant_title,company_name,tone,instructions,ai_enabled,auto_web_enabled,greeting_policy,response_style,unknown_policy,handoff_rules,business_hours,max_reply_chars',tenant_id:'eq.'+actor.tenant_id,limit:'1'},credential,options);
   if(!preferences||(!preview&&(!preferences.ai_enabled||auto&&!preferences.auto_web_enabled)))return auto?reply(200,{state:'skipped'}):reply(409,{message:'Ative as sugestões no menu Luiza IA.'});
   let source=null;
   if(auto){source=await call('/rest/v1/rpc/luiza_ai_claim',service,{...options,method:'POST',body:{p_thread:thread.id,p_user:user.id}});if(!source)return reply(200,{state:'skipped'})}

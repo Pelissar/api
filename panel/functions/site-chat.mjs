@@ -80,7 +80,7 @@ export function createSiteHandler({env=process.env,fetcher=fetch,generate=genera
    try{
     const key=env.OPENAI_API_KEY?.trim();
     if(!key)throw Error('openai_unavailable');
-    const rows=await db('/rest/v1/luiza_preferences?'+new URLSearchParams({select:'company_name,tone,greeting_policy,response_style,unknown_policy,handoff_rules,max_reply_chars,ai_enabled,auto_site_enabled',tenant_id:'eq.'+saved.tenant_id,limit:'1'}));
+    const rows=await db('/rest/v1/luiza_preferences?'+new URLSearchParams({select:'assistant_name,assistant_title,company_name,tone,greeting_policy,response_style,unknown_policy,handoff_rules,max_reply_chars,ai_enabled,auto_site_enabled',tenant_id:'eq.'+saved.tenant_id,limit:'1'}));
     const prefs=rows?.[0];
     if(!prefs?.ai_enabled||!prefs?.auto_site_enabled)throw Error('ai_disabled');
     const history=initial.messages.slice(-24).reverse();
