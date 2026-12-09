@@ -6,6 +6,7 @@ const SECTORS=new Set(['SUPORTE','TECNICO','FINANCEIRO']);
 const ROLES=new Set(['admin','team','client']);
 const clean=(x,n)=>typeof x==='string'?x.trim().slice(0,n):'';
 const knownErrors={
+ EXE_TEAM_LIMIT:[409,'Esta empresa já possui cinco usuários de equipe ativos. Desative um acesso antes de cadastrar outro.'],
  EXE_DENIED:[403,'Você não tem permissão para esta operação.'],
  EXE_INVALID:[400,'Confira os dados informados.'],
  EXE_SLUG_EXISTS:[409,'Já existe uma empresa com esse identificador.'],
