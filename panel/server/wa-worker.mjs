@@ -28,7 +28,7 @@ export async function runQueue({env=process.env,fetcher=fetch}={}){
     list('luiza_catalog',{select:'kind,name,sku,category,description,details,price,stock,lead_time,sector',tenant_id:'eq.'+j.tenant_id,active:'eq.true',order:'updated_at.desc',limit:'500'}),
     list('luiza_knowledge',{select:'title,content',tenant_id:'eq.'+j.tenant_id,active:'eq.true',order:'updated_at.desc',limit:'200'})
    ]);
-   if(!prefs[0]?.ai_enabled||!prefs[0]?.auto_whatsapp_enabled||hist[0]?.id!==j.source_id){
+   if(!prefs[0]?.ai_enabled||!prefs[0]?.auto_whatsapp_enabled||hist.find(m=>m.author_role==='client')?.id!==j.source_id){
     await rpc('luiza_wa_prepare',{p_id:j.id,p_lease:j.lease,p_body:null,p_handoff:null});return {state:'cancelled'};
    }
    const answer=await generateReply({preferences:prefs[0],history:hist,catalog,knowledge,channel:'whatsapp',key,model:env.OPENAI_MODEL||'gpt-4o-mini',fetcher});
