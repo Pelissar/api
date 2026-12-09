@@ -1,6 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
+import vm from 'node:vm';
 const home=fs.readFileSync('public/index.html','utf8'),panel=fs.readFileSync('public/painel.html','utf8'),app=fs.readFileSync('public/app.js','utf8'),js=fs.readFileSync('public/home.js','utf8'),management=fs.readFileSync('public/gestao.js','utf8'),privatePage=fs.readFileSync('public/gestao.html','utf8');
 test('public and corporate portals never link to private administration',()=>{
  assert.match(home,/id="plan-list"/);assert.match(home,/href="\/painel\.html"/);
@@ -38,4 +39,35 @@ test('the approved EXE AI brand is shared across home, access and panels',()=>{
   const size=file.includes('touch')?180:32;
   assert.equal(icon.readUInt32BE(16),size);assert.equal(icon.readUInt32BE(20),size);
  }
+});
+
+test('recovery reports rate limiting and prevents repeated requests without disabling provider protection',async()=>{
+ const script=fs.readFileSync('public/primeiro-acesso.js','utf8');
+ const elements=new Map();
+ const element=id=>{if(!elements.has(id))elements.set(id,{textContent:'',value:'',hidden:false,focus(){}});return elements.get(id);};
+ const button={disabled:false},timers=[],requests=[];
+ element('reset-email').value='tester@example.invalid';
+ let status=429;
+ vm.runInNewContext(script,{
+  document:{getElementById:element},location:{hash:'',origin:'https://exeai26.netlify.app',pathname:'/primeiro-acesso.html'},
+  URLSearchParams,encodeURIComponent,AbortSignal,TextEncoder,
+  history:{replaceState(){}},setTimeout:(fn,ms)=>timers.push({fn,ms}),
+  fetch:async(url,opts)=>{requests.push({url,opts});return Response.json({}, {status});}
+ });
+ const event={preventDefault(){},submitter:button};
+ const submit=element('request-form').onsubmit;
+ await submit(event);
+ assert.equal(requests.length,1);
+ assert.match(element('activation-status').textContent,/Limite temporário/);
+ assert.equal(button.disabled,true);
+ assert.equal(timers[0].ms,60000);
+ await submit(event);
+ assert.equal(requests.length,1);
+ timers.shift().fn();assert.equal(button.disabled,false);
+ status=200;await submit(event);
+ assert.equal(requests.length,2);
+ assert.equal(new URL(requests[1].url).searchParams.get('redirect_to'),'https://exeai26.netlify.app/primeiro-acesso.html');
+ assert.match(element('activation-status').textContent,/Se o e-mail estiver cadastrado/);
+ assert.equal(button.disabled,true);
+ assert.equal(timers[0].ms,60000);
 });
