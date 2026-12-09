@@ -10,5 +10,12 @@ test('theme toggles and persists without accessing session tokens',()=>{
 });
 test('all declared theme files are local and present',()=>{
  const html=fs.readFileSync('public/index.html','utf8');
- for(const path of ['brand.svg','luiza-avatar.webp','theme.js','nova.css']){assert.ok(html.includes('/'+path));assert.ok(fs.existsSync('public/'+path))}
+ for(const path of ['brand.svg','theme.js','nova.css','style.css']){assert.ok(html.includes('/'+path));assert.ok(fs.existsSync('public/'+path))}
+});
+
+test('enterprise branding replaces legacy platform branding and exposes responsive controls',()=>{
+ const html=fs.readFileSync('public/index.html','utf8');
+ assert.match(html,/<title>EXE AI/);assert.ok(!html.includes('luiza-avatar.webp'));
+ for(const id of ['nav-compact','menu-open','menu-close','content','ai-side-status'])assert.match(html,new RegExp('id="'+id+'"'));
+ const app=fs.readFileSync('public/app.js','utf8');assert.match(app,/assistant_name:agent\.value\.trim\(\)/);assert.match(app,/assistant_title:title\.value\.trim\(\)/);
 });
