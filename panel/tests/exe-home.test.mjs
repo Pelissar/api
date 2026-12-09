@@ -104,3 +104,13 @@ test('expired recovery displays a local explanation without contacting the API',
  assert.equal(calls,0);assert.equal(cleared,true);
  assert.match(element('activation-status').textContent,/já foi utilizado ou expirou/);
 });
+
+test('only private management renders integrations and corporate admin can edit staff credentials and own name',()=>{
+ assert.ok(!app.includes('async function integrations(p)'));
+ assert.ok(!app.includes("['luiza','knowledge','integrations']"));
+ assert.match(management,/managementApi\('list_integrations'/);
+ assert.match(management,/Gerenciar integrações desta empresa/);
+ assert.match(app,/accountApi\('profile_name'/);
+ assert.match(app,/Nova senha \(opcional\)/);
+ assert.match(app,/email:mail\.value\.trim\(\)\.toLowerCase\(\)/);
+});

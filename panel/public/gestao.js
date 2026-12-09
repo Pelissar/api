@@ -33,8 +33,8 @@ const paths={
 function icon(name){const s=document.createElementNS('http://www.w3.org/2000/svg','svg');s.setAttribute('viewBox','0 0 24 24');s.setAttribute('fill','none');s.setAttribute('stroke','currentColor');s.setAttribute('stroke-width','1.65');s.setAttribute('stroke-linecap','round');s.setAttribute('stroke-linejoin','round');s.setAttribute('aria-hidden','true');s.setAttribute('class','icon');for(const d of paths[name]||paths.empty){const p=document.createElementNS('http://www.w3.org/2000/svg','path');p.setAttribute('d',d);s.append(p)}return s}
 
 
-let token='',refreshToken='',sessionTimer=null,view='companies',rev=0,selectedCompany=null;
-const pages={companies:['Empresas cadastradas','Cadastro, contratos e responsáveis das empresas.'],plans:['Planos comerciais','Gerencie os planos publicados.'],costs:['Custos e precificação','Parâmetros internos e simulação de margem.'],profile:['Minha conta','Segurança do seu acesso administrativo.']};
+let token='',refreshToken='',sessionTimer=null,view='companies',rev=0,selectedCompany=null,selectedIntegrationCompany=null;
+const pages={companies:['Empresas cadastradas','Cadastro, contratos e responsáveis das empresas.'],plans:['Planos comerciais','Gerencie os planos publicados.'],costs:['Custos e precificação','Parâmetros internos e simulação de margem.'],integrations:['Integrações das empresas','Gerencie conexões técnicas e canais de WhatsApp.'],profile:['Minha conta','Segurança do seu acesso administrativo.']};
 const el=(tag,text,cls)=>{const e=document.createElement(tag);if(text!==null&&text!==undefined)e.textContent=String(text);if(cls)e.className=cls;return e};
 const add=(p,tag,text,cls)=>{const e=el(tag,text,cls);p.append(e);return e};
 const clear=p=>p.replaceChildren();
@@ -70,14 +70,14 @@ async function managementApi(action,data={}){
 function companySlug(name){return name.normalize('NFD').replace(/[\u0300-\u036f]/g,'').toLowerCase().replace(/[^a-z0-9]+/g,'-').replace(/^-+|-+$/g,'').slice(0,60).replace(/-+$/,'')}
 
 
-function logout(){const access=token;token='';refreshToken='';clearTimeout(sessionTimer);rev++;selectedCompany=null;clear($('content'));$('shell').hidden=true;$('login').hidden=false;$('password').value='';$('login-error').textContent='';if(access)fetch(URL+'/auth/v1/logout',{method:'POST',headers:{apikey:KEY,Authorization:'Bearer '+access}}).catch(()=>{})}
+function logout(){const access=token;token='';refreshToken='';clearTimeout(sessionTimer);rev++;selectedCompany=null;selectedIntegrationCompany=null;clear($('content'));$('shell').hidden=true;$('login').hidden=false;$('password').value='';$('login-error').textContent='';if(access)fetch(URL+'/auth/v1/logout',{method:'POST',headers:{apikey:KEY,Authorization:'Bearer '+access}}).catch(()=>{})}
 function scheduleRefresh(expires){clearTimeout(sessionTimer);sessionTimer=setTimeout(async()=>{const old=refreshToken;if(!old)return;try{const r=await fetch(URL+'/auth/v1/token?grant_type=refresh_token',{method:'POST',headers:{apikey:KEY,'Content-Type':'application/json'},body:JSON.stringify({refresh_token:old}),signal:AbortSignal.timeout(12000)});if(!r.ok)throw Error();const d=await r.json();if(refreshToken!==old)return;token=d.access_token;refreshToken=d.refresh_token;const access=await managementApi('access');if(!access?.owner)throw Error();scheduleRefresh(d.expires_in)}catch{logout()}},Math.max(15,(Number(expires)||3600)-60)*1000)}
 $('login-form').onsubmit=async e=>{e.preventDefault();const b=e.submitter;b.disabled=true;$('login-error').textContent='';try{
  const r=await fetch(URL+'/auth/v1/token?grant_type=password',{method:'POST',headers:{apikey:KEY,'Content-Type':'application/json'},body:JSON.stringify({email:$('email').value.trim(),password:$('password').value}),signal:AbortSignal.timeout(15000)});if(!r.ok)throw Error('Confira suas credenciais.');
  const d=await r.json();if(!d.access_token)throw Error('Sessão inválida.');token=d.access_token;refreshToken=d.refresh_token||'';$('password').value='';const access=await managementApi('access');if(access?.owner!==true){logout();throw Error('Conta não autorizada.')}
  scheduleRefresh(d.expires_in);$('login').hidden=true;$('shell').hidden=false;$('top-account-name').textContent=d.user?.email||'Administrador';const p=$('profile');clear(p);add(p,'div','E','avatar');const q=add(p,'div');add(q,'strong','Gestão EXE AI');add(q,'small','Acesso administrativo');buildNav();go('companies');
 }catch(err){if(token)logout();$('login-error').textContent=error(err)}finally{b.disabled=false}};
-function buildNav(){const n=$('nav');clear(n);for(const [label,items]of [['CENTRAL DE OPERAÇÕES',['companies']],['GESTÃO COMERCIAL',['plans','costs']],['CONTA',['profile']]]){add(n,'div',label,'nav-group');for(const key of items){const b=btn(n,'',()=>go(key),'nav-button');b.dataset.page=key;b.append(icon(key));add(b,'span',pages[key][0])}}}
+function buildNav(){const n=$('nav');clear(n);for(const [label,items]of [['CENTRAL DE OPERAÇÕES',['companies']],['GESTÃO COMERCIAL',['plans','costs']],['INFRAESTRUTURA',['integrations']],['CONTA',['profile']]]){add(n,'div',label,'nav-group');for(const key of items){const b=btn(n,'',()=>go(key),'nav-button');b.dataset.page=key;b.append(icon(key));add(b,'span',pages[key][0])}}}
 function setMenu(open){$('sidebar').classList.toggle('open',open);$('menu-overlay').hidden=!open;$('menu-open').setAttribute('aria-expanded',String(open));}
 function go(v){if(!Object.hasOwn(pages,v)||!token)return;view=v;setMenu(false);render()}
 $('refresh').onclick=()=>render();$('logout').onclick=logout;$('global-search').hidden=true;
@@ -88,7 +88,7 @@ $('menu-open').onclick=()=>setMenu(true);$('menu-close').onclick=()=>setMenu(fal
 for(const [id,name,label]of [['menu-open','menu',null],['nav-compact','menu',null],['menu-close','close',null],['refresh','refresh','Atualizar'],['logout','logout','Sair da conta']]){const b=$(id);b.replaceChildren(icon(name));if(label)add(b,'span',label);}
 $('password-toggle').onclick=()=>{const p=$('password'),b=$('password-toggle'),show=p.type==='password';p.type=show?'text':'password';b.textContent=show?'Ocultar':'Mostrar';b.setAttribute('aria-pressed',String(show));b.setAttribute('aria-label',show?'Ocultar senha':'Mostrar senha')};
 
-async function render(){if(!token)return;const ticket=++rev;note('');$('title').textContent=pages[view][0];$('subtitle').textContent=pages[view][1];$('breadcrumb').textContent='EXE AI · GESTÃO PRIVADA';document.querySelectorAll('.nav-button').forEach(b=>{const on=b.dataset.page===view;b.classList.toggle('active',on);if(on)b.setAttribute('aria-current','page');else b.removeAttribute('aria-current')});const temp=el('div');empty(temp,'Carregando informações…');$('content').replaceChildren(temp);const fresh=el('div');try{if(view==='companies')await companiesPage(fresh);else if(view==='plans')await plansPage(fresh);else if(view==='costs')await costsPage(fresh);else profilePage(fresh);if(ticket===rev)$('content').replaceChildren(fresh)}catch(e){if(ticket===rev){note(error(e));clear($('content'));empty($('content'),'Não foi possível carregar esta página.')}}}
+async function render(){if(!token)return;const ticket=++rev;note('');$('title').textContent=pages[view][0];$('subtitle').textContent=pages[view][1];$('breadcrumb').textContent='EXE AI · GESTÃO PRIVADA';document.querySelectorAll('.nav-button').forEach(b=>{const on=b.dataset.page===view;b.classList.toggle('active',on);if(on)b.setAttribute('aria-current','page');else b.removeAttribute('aria-current')});const temp=el('div');empty(temp,'Carregando informações…');$('content').replaceChildren(temp);const fresh=el('div');try{if(view==='companies')await companiesPage(fresh);else if(view==='plans')await plansPage(fresh);else if(view==='costs')await costsPage(fresh);else if(view==='integrations')await integrationsPage(fresh);else profilePage(fresh);if(ticket===rev)$('content').replaceChildren(fresh)}catch(e){if(ticket===rev){note(error(e));clear($('content'));empty($('content'),'Não foi possível carregar esta página.')}}}
 function profilePage(p){const b=box(p,'Minha conta','O acesso administrativo é independente dos ambientes das empresas.');btn(b,'Alterar minha senha',()=>location.href='/primeiro-acesso.html','secondary');btn(b,'Sair',logout,'ghost')}
 const planFields='id,slug,name,summary,monthly_price,monthly_replies,features,featured,active,display_order';
 async function plansPage(p){
@@ -147,10 +147,72 @@ async function companiesPage(p){
    const plan=select(form,'Plano contratado',[['','Sem plano'],...plans.map(x=>[x.id,x.name+(x.active?'':' (oculto)')])],current?.plan_id||'');
    const state=select(form,'Situação comercial',[['SETUP','Implantação'],['ACTIVE','Ativo'],['PAUSED','Pausado (controle comercial)']],current?.status||'SETUP');const test=check(form,'Ambiente de teste',current?.is_test||false);
    const save=add(form,'button','Salvar contrato','primary wide');save.type='submit';form.onsubmit=async e=>{e.preventDefault();save.disabled=true;try{const data={plan_id:plan.value||null,status:state.value,is_test:test.checked};const old=binding(c);const saved=await write('exe_company_plans',old?'PATCH':'POST',old?{tenant_id:'eq.'+c.id}:null,old?{...data,updated_at:new Date().toISOString()}:{...data,tenant_id:c.id});if(old)Object.assign(old,saved);else bindings.push(saved);draw();note('Configuração comercial salva.')}catch(err){note(error(err))}finally{save.disabled=false}};
+   btn(config,'Gerenciar integrações desta empresa',()=>{selectedIntegrationCompany=c.id;go('integrations')},'secondary');
    const section=box(detail,'Administrador da empresa','A conta é individual. A senha só é definida e recuperada pelo responsável, no portal empresarial.');
    if(admins.length){table(section,['Responsável','E-mail','Situação'],admins.filter(a=>a.role==='admin'),(r,a)=>{cell(r,a.display_name);cell(r,a.email);badge(cell(r,''),a.active?'Ativo':'Desativado',a.active?'':'warn')})}
    else{const a=add(section,'form',null,'formgrid');const n=field(a,'Nome do responsável','text','');n.required=true;n.maxLength=100;const mail=field(a,'E-mail do responsável','email','');mail.required=true;mail.maxLength=254;const create=add(a,'button','Criar primeiro administrador','primary wide');create.type='submit';let provision=crypto.randomUUID(),identity='';a.onsubmit=async e=>{e.preventDefault();create.disabled=true;try{const d={tenant_id:c.id,display_name:n.value.trim(),email:mail.value.trim().toLowerCase(),role:'admin',sector:null};const k=JSON.stringify(d);if(identity&&identity!==k)provision=crypto.randomUUID();identity=k;const saved=await managementApi('create_user',{...d,provision_id:provision});await render();note(saved.activation==='requested'?'Login criado; solicitação de primeiro acesso registrada.':'Login criado; envio de e-mail pendente.')}catch(err){note(error(err))}finally{create.disabled=false}}}
   }catch(e){if(ticket===generation){clear(detail);add(box(detail,c.name),'p',error(e),'error')}}
  }
  const current=companies.find(c=>c.id===selectedCompany);if(current)await openCompany(current);
+}
+
+async function integrationsPage(p){
+ const companies=await managementApi('list_companies');
+ if(!Array.isArray(companies))throw Error('Lista de empresas indisponível.');
+ const panel=box(p,'Integrações das empresas','Apenas o proprietário da EXE AI pode vincular números, habilitar canais e testar as conexões. Os clientes não têm acesso a esta configuração. As credenciais permanecem nos servidores.');
+ const company=select(panel,'Selecione a empresa',[['','Selecione…'],...companies.filter(c=>c.active).map(c=>[c.id,c.name])],selectedIntegrationCompany||'',true);
+ const area=add(p,'div');
+ let ticket=0;
+ const alive=()=>p.isConnected||view==='integrations';
+ async function show(){
+  const id=company.value,run=++ticket;selectedIntegrationCompany=id||null;clear(area);
+  if(!id){empty(area,'Selecione uma empresa para gerenciar seus canais.');return;}
+  add(area,'p','Consultando conexões…','sub');
+  try{
+   const data=await managementApi('list_integrations',{tenant_id:id});
+   if(run!==ticket||!alive())return;clear(area);
+   const overview=box(area,'Estado da operação técnica','Estado do processador compartilhado e da automação da empresa selecionada.');
+   info(overview,'Automação WhatsApp',data.automation?.ai_enabled&&data.automation?.auto_whatsapp_enabled?'Ativada':'Desativada');
+   info(overview,'Processador',data.worker?.enabled?'Habilitado':'Desabilitado','neutral');
+   info(overview,'Último resultado',data.worker?.last_state||'Sem execução','neutral');
+   info(overview,'Fila pendente',String(data.queue?.queued||0),'neutral');
+   info(overview,'Em processamento',String(data.queue?.running||0),'neutral');
+   info(overview,'Falhas registradas',String(data.queue?.failed||0),'neutral');
+   if(data.worker?.last_run_at)add(overview,'p','Última execução: '+dt(data.worker.last_run_at),'sub');
+   if(data.worker?.last_reason)add(overview,'p','Diagnóstico do processador: '+data.worker.last_reason,'sub');
+   const diagnosis=box(area,'Diagnóstico de conexões','Consultas somente leitura à OpenAI, ao Supabase e à Coexy, utilizando as credenciais reais do processador. Não envia mensagens.');
+   const result=add(diagnosis,'div');
+   btn(diagnosis,'Testar conexões',async e=>{const b=e.currentTarget;b.disabled=true;clear(result);add(result,'p','Verificando APIs…','sub');try{
+    const x=await managementApi('integration_diagnose',{tenant_id:id});if(run!==ticket)return;clear(result);
+    for(const [name,key] of [['OpenAI','openai'],['Supabase','supabase'],['Coexy','coexy']])info(result,name,x[key]?.detail||'Sem retorno',x[key]?.state==='ok'?'':'warn');
+    for(const c of x.coexy?.channels||[])info(result,'Canal '+c.phoneNumberId,c.matched?c.status+(c.tokenAvailable?' · credencial disponível':' · credencial pendente'):'Não localizado',c.matched&&c.status==='active'&&c.tokenAvailable?'':'warn');
+    add(result,'p','Verificado em '+dt(x.checkedAt)+'.','sub');
+   }catch(err){clear(result);add(result,'p',error(err),'error')}finally{b.disabled=false}},'primary');
+   const hook=box(area,'Webhook de WhatsApp','O endereço recebe eventos autenticados da Coexy.');
+   const endpoint=field(hook,'URL do webhook','text','https://exeai26.netlify.app/.netlify/functions/webhook',true);endpoint.readOnly=true;
+   btn(hook,'Copiar URL',async()=>{try{await navigator.clipboard.writeText(endpoint.value);note('URL copiada.')}catch{endpoint.select();note('Copie a URL selecionada.')}},'secondary');
+   const hookResult=add(hook,'div');
+   btn(hook,'Verificar configuração do webhook',async e=>{const b=e.currentTarget;b.disabled=true;clear(hookResult);try{const r=await fetch('/.netlify/functions/status',{headers:{Authorization:'Bearer '+token},cache:'no-store',signal:AbortSignal.timeout(15000)});if(!r.ok)throw Error('Diagnóstico do webhook indisponível ('+r.status+').');const x=await r.json();info(hookResult,'Assinatura do webhook',x.webhook?.ready?'Configurada':'Pendente',x.webhook?.ready?'':'warn');info(hookResult,'Envio Netlify',x.sendEnabled?'Habilitado':'Desabilitado','neutral');}catch(err){add(hookResult,'p',error(err),'error')}finally{b.disabled=false}},'secondary');
+   const channels=box(area,'Canais da empresa','O Phone number ID é único e não pode ser transferido por este formulário. Um novo canal inicia desativado e deve ser validado antes de ser habilitado.');
+   const editArea=add(area,'div');
+   btn(channels,'+ Vincular número validado',()=>edit(null),'primary');
+   table(channels,['Nome','Phone number ID','Número','Situação','Último recebimento',''],data.channels||[],(r,x)=>{cell(r,x.label);cell(r,x.phone_number_id);cell(r,x.display_phone||'—');badge(cell(r,''),x.enabled?'Habilitado':'Desativado',x.enabled?'':'neutral');cell(r,dt(x.last_received_at));btn(cell(r,''),'Editar canal',()=>edit(x),'secondary')});
+   function edit(x){
+    clear(editArea);const b=box(editArea,x?'Editar canal':'Vincular número','Confirme a autorização da empresa. Nenhuma chave é inserida ou exibida nesta tela.');
+    const f=add(b,'form',null,'formgrid'),label=field(f,'Nome do canal','text',x?.label||'',true);label.required=true;label.maxLength=120;
+    const phone=field(f,'Phone number ID (Meta)','text',x?.phone_number_id||'',true);phone.required=true;phone.pattern='[0-9]{5,40}';phone.maxLength=40;phone.readOnly=Boolean(x);
+    const enabled=x?check(f,'Habilitar recebimento e envio neste canal',x.enabled):null;
+    const confirmOwner=x?null:check(f,'Confirmo que este número pertence à empresa selecionada e que tenho autorização para vinculá-lo.',false);
+    const actions=add(f,'div',null,'actions wide'),save=add(actions,'button',x?'Salvar canal':'Validar e vincular','primary');save.type='submit';btn(actions,'Cancelar',()=>clear(editArea),'ghost');
+    f.onsubmit=async e=>{e.preventDefault();if(run!==ticket||company.value!==id)return;if(!x&&!confirmOwner.checked){note('Confirme a autorização do número.');return;}save.disabled=true;try{
+     const payload=x?{tenant_id:id,id:x.id,label:label.value.trim(),enabled:enabled.checked}:{tenant_id:id,label:label.value.trim(),phone_number_id:phone.value.trim(),confirmed:true};
+     await managementApi(x?'update_integration':'link_integration',payload);await show();note(x?'Canal atualizado.':'Número validado e vinculado; habilite após conferir o webhook.');
+    }catch(err){note(error(err))}finally{save.disabled=false}};editArea.scrollIntoView({behavior:'smooth',block:'start'});
+   }
+   const metadata=box(area,'Eventos da Meta','Somente metadados administrativos dos canais, sem conversas dos clientes.');
+   for(const x of data.channels||[]){const b=add(metadata,'div',null,'integration-meta');add(b,'strong',x.label);info(b,'WABA',x.waba_id||'Não confirmado','neutral');info(b,'Nome aprovado',x.verified_name||'Aguardando evento','neutral');info(b,'Histórico',x.history_progress==null?'Aguardando':x.history_progress+'%','neutral');}
+   table(metadata,['Evento','Descrição','Data'],data.events||[],(r,x)=>{cell(r,x.event_type);cell(r,x.summary);cell(r,dt(x.occurred_at))});
+  }catch(e){if(run===ticket){clear(area);add(area,'p',error(e),'error');}}
+ }
+ company.onchange=show;await show();
 }
