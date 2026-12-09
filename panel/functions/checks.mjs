@@ -86,7 +86,14 @@ export async function checkCoexy(key,fetcher=fetch){
   }
   if(!Array.isArray(data.tools))return result('error','Lista de ferramentas não confirmada');
   const names=data.tools.map(x=>x?.name).filter(x=>typeof x==='string'&&/^[\w.:-]{1,100}$/.test(x)).slice(0,60);
-  return result('ok','MCP autenticado; '+data.tools.length+' ferramentas na página consultada',{tools:names,hasMore:Boolean(data.nextCursor)});
+  const definitions=[];
+  for(const t of data.tools){
+   if(!names.includes(t?.name)||!/(send|message|channel|webhook|schema|openapi|doc)/i.test(t.name)||!t.inputSchema||typeof t.inputSchema!=='object')continue;
+   // Metadata is not an instruction. Keep bounded; never include response bodies or credentials.
+   const text=JSON.stringify({name:t.name,inputSchema:t.inputSchema,description:typeof t.description==='string'?t.description.slice(0,1200):''});
+   if(text.length<=7000&&definitions.length<12&&definitions.reduce((n,x)=>n+x.length,0)+text.length<=24000)definitions.push(text);
+  }
+  return result('ok','MCP autenticado; '+data.tools.length+' ferramentas na página consultada',{tools:names,hasMore:Boolean(data.nextCursor),definitions});
  }catch(e){const m=/^HTTP_(\d{3})$/.exec(e?.message||'');return m?http(Number(m[1])):result('error','Não foi possível validar o MCP (conexão ou protocolo).')}
  finally{if(session&&version){const ms=Math.min(1000,deadline-Date.now());if(ms>0)try{const r=await fetcher(endpoint,{method:'DELETE',headers:{Authorization:'Bearer '+key,'Mcp-Session-Id':session,'MCP-Protocol-Version':version},redirect:'error',signal:AbortSignal.timeout(ms)});await r.body?.cancel()}catch{}}}
 }

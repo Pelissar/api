@@ -13,7 +13,7 @@ export default async function handler(req){
  const auth=req.headers.get('authorization')||'';
  if(!/^Bearer [A-Za-z0-9._-]{20,4096}$/.test(auth))return reply(401,{message:'Entre novamente.'});
  const token=auth.slice(7);
- let body;try{const raw=await req.text();if(raw.length>2048)return reply(413,{message:'Requisição muito grande.'});body=JSON.parse(raw)}catch{return reply(400,{message:'Dados inválidos.'})}
+ let body;try{const raw=await req.text();if(raw.length>16000)return reply(413,{message:'Requisição muito grande.'});body=JSON.parse(raw)}catch{return reply(400,{message:'Dados inválidos.'})}
  const preview=body?.mode==='preview';
  if(!body||(!preview&&(!uuid(body.thread_id)||!['draft','auto'].includes(body.mode)))||(preview&&(typeof body.prompt!=='string'||!body.prompt.trim()||body.prompt.length>1600)))return reply(400,{message:'Dados inválidos.'});
  try{
