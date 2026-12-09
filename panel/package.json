@@ -1,10 +1,10 @@
 {
   "name": "pelissar-ia-panel",
-  "version": "3.0.1",
+  "version": "3.0.2",
   "private": true,
   "type": "module",
   "scripts": {
-    "build": "node --check public/app.js && node --check functions/status.mjs && node --check functions/luiza.mjs && node --check functions/checks.mjs && node --check functions/webhook.mjs && node --test tests/coexy-webhook.test.mjs && node --check functions/wa-send.mjs && node --check functions/wa-retry.mjs && node --test tests/coexy-api.test.mjs && node --check public/theme.js && node --test tests/theme.test.mjs && node --test tests/luiza-continuity.test.mjs && node --check functions/site-chat.mjs && node --test tests/site-chat.test.mjs && node --test tests/assistant-identity.test.mjs"
+    "build": "node --check public/app.js && node --check functions/status.mjs && node --check functions/luiza.mjs && node --check functions/checks.mjs && node --check functions/webhook.mjs && node --test tests/coexy-webhook.test.mjs && node --check functions/wa-send.mjs && node --check functions/wa-retry.mjs && node --test tests/coexy-api.test.mjs && node --check public/theme.js && node --test tests/theme.test.mjs && node --test tests/luiza-continuity.test.mjs && node --check functions/site-chat.mjs && node --test tests/site-chat.test.mjs && node --test tests/assistant-identity.test.mjs && node --test tests/wa-media.test.mjs"
   },
   "engines": {
     "node": ">=20"

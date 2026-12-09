@@ -110,6 +110,31 @@ async function dashboard(p){
  table(b,['Cliente / assunto','Canal','Setor','Responsável','Situação',''],rows,(r,x)=>{const c=cell(r,x.customer_name);add(c,'div',x.subject,'sub');cell(r,x.channel==='whatsapp'?'WhatsApp':'Web');cell(r,labelSector(x.sector));cell(r,x.assigned_name||(x.sector==='ATENDIMENTO'?assistantName:'Não atribuído'));badge(cell(r,''),stateNames[x.status]||x.status,'neutral');btn(cell(r,''),'Abrir',()=>go(['RESOLVED','CLOSED'].includes(x.status)?'history':'chat',x.id))});
  if(isAdmin()){const c=box(p,'Configuração da operação','Gerencie as conexões, os dados comerciais e o comportamento do assistente.');const a=add(c,'div',null,'actions');btn(a,'Integrações',()=>go('integrations'),'secondary');btn(a,'Configurar assistente',()=>go('luiza'),'secondary');btn(a,'Base de conhecimento',()=>go('knowledge'),'ghost')}
 }
+
+// Image data is fetched under the active user session and is never embedded as a public URL.
+function renderWhatsAppPhoto(parent,m,stillCurrent){
+ const frame=add(parent,'div',null,'wa-photo');const control=btn(frame,'Carregar foto',load,'ghost wa-photo-control');const hint=add(frame,'small','Imagem recebida pelo WhatsApp','wa-photo-hint');let busy=false,loaded=false,observer;
+ async function load(){
+  if(busy||loaded||!stillCurrent()||!frame.isConnected)return;busy=true;observer?.disconnect();control.disabled=true;control.textContent='Carregando foto…';
+  let objectUrl;
+  try{
+   const res=await fetch(URL+'/functions/v1/exe-media?message_id='+encodeURIComponent(m.id),{headers:{apikey:KEY,Authorization:'Bearer '+token},cache:'no-store',signal:AbortSignal.timeout(28000)});
+   if(!res.ok){const err=await res.json().catch(()=>({}));throw Error(res.status===410?'A foto expirou no WhatsApp. Solicite o reenvio.':res.status===413?'Foto acima do limite de 5 MB.':err.error==='not_configured'?'Integração de mídia não configurada.':'Não foi possível carregar a foto.')}
+   const blob=await res.blob();if(!['image/jpeg','image/png','image/webp'].includes(blob.type)||blob.size>5*1024*1024)throw Error('Formato de imagem não suportado.');
+   if(!stillCurrent()||!frame.isConnected)return;
+   objectUrl=URL_API.createObjectURL(blob);
+   const image=el('img');image.alt='Foto enviada pelo cliente';image.decoding='async';
+   await new Promise((resolve,reject)=>{image.onload=resolve;image.onerror=()=>reject(Error('Não foi possível abrir a imagem.'));image.src=objectUrl});
+   if(!stillCurrent()||!frame.isConnected)return;
+   loaded=true;control.replaceChildren(image);control.classList.add('loaded');control.setAttribute('aria-label','Ampliar foto');control.setAttribute('aria-expanded','false');hint.textContent='Clique na foto para ampliar';
+   control.onclick=()=>{const enlarged=frame.classList.toggle('expanded');control.setAttribute('aria-expanded',String(enlarged));control.setAttribute('aria-label',enlarged?'Reduzir foto':'Ampliar foto')};
+  }catch(e){if(stillCurrent()&&frame.isConnected){control.textContent='Tentar carregar foto novamente';hint.textContent=e?.message||'Foto indisponível.'}}
+  finally{if(objectUrl)URL_API.revokeObjectURL(objectUrl);busy=false;control.disabled=false}
+ }
+ if('IntersectionObserver' in window){observer=new IntersectionObserver(entries=>{if(entries.some(x=>x.isIntersecting)){observer.disconnect();void load()}else if(!frame.isConnected)observer.disconnect()},{rootMargin:'120px'});observer.observe(frame)}
+}
+const URL_API=window.URL;
+
 async function chat(p,history,revision){
  let threads=[],current=null,signature='',listSignature='',threadPages=1,messagePages=1,fetching=false,refreshing=false,routeBusy=false,epoch=0,filterMode=history?'closed':'all',activeSearch='',activeSector='all';
  p.classList.add('chat-workspace');
@@ -231,7 +256,7 @@ async function chat(p,history,revision){
  async function updateThread(older=false){
   const id=selected,serial=epoch;if(!id||!messagesPanel||rev!==revision||refreshing)return;refreshing=true;
   try{
-   const [ts,msg,events,progress]=await Promise.all([list('luiza_threads',{select:columns,id:'eq.'+id,limit:'1'}),(async()=>{const all=[];let last=0;for(let i=0;i<messagePages;i++){const m=await list('luiza_messages',{select:'id,author_name,author_sector,author_role,body,internal,created_at,wa_origin,wa_status',thread_id:'eq.'+id,order:'created_at.desc,id.desc',limit:String(messageLimit),offset:String(i*messageLimit)});all.push(...m);last=m.length;if(last<messageLimit)break}return {rows:[...new Map(all.map(m=>[m.id,m])).values()],more:last===messageLimit}})(),staff?list('luiza_events',{select:'id,actor_name,event_type,detail,created_at',thread_id:'eq.'+id,order:'created_at.desc',limit:'50'}):Promise.resolve([]),staff?rpc('luiza_worker_status',{p_thread:id}).catch(()=>null):Promise.resolve(null)]);
+   const [ts,msg,events,progress]=await Promise.all([list('luiza_threads',{select:columns,id:'eq.'+id,limit:'1'}),(async()=>{const all=[];let last=0;for(let i=0;i<messagePages;i++){const m=await list('luiza_messages',{select:'id,author_name,author_sector,author_role,body,internal,created_at,wa_origin,wa_status,wa_image_id',thread_id:'eq.'+id,order:'created_at.desc,id.desc',limit:String(messageLimit),offset:String(i*messageLimit)});all.push(...m);last=m.length;if(last<messageLimit)break}return {rows:[...new Map(all.map(m=>[m.id,m])).values()],more:last===messageLimit}})(),staff?list('luiza_events',{select:'id,actor_name,event_type,detail,created_at',thread_id:'eq.'+id,order:'created_at.desc',limit:'50'}):Promise.resolve([]),staff?rpc('luiza_worker_status',{p_thread:id}).catch(()=>null):Promise.resolve(null)]);
    if(selected!==id||serial!==epoch||rev!==revision)return;if(!ts.length){placeholder();return}
    current=ts[0];loadMessages.hidden=!msg.more;showAiProgress(current,progress);const sig=JSON.stringify([ts,msg,events]);if(sig===signature)return;signature=sig;showHeader(current);
    const before=messagesPanel.scrollHeight,top=messagesPanel.scrollTop,near=before-top-messagesPanel.clientHeight<130||!messagesPanel.children.length;clear(messagesPanel);
@@ -239,7 +264,7 @@ async function chat(p,history,revision){
     const d=dt(m.created_at).split(',')[0];if(d!==day){day=d;add(messagesPanel,'div',day,'chat-day')}
     const out=staff?m.author_role!=='client':m.author_role==='client';const item=add(messagesPanel,'article',null,'bubble'+(out?' out':'')+(m.internal?' note':'')+(m.author_role==='ai'?' ai-message':''));
     const heading=m.internal?'NOTA INTERNA — '+m.author_name:m.wa_origin==='history'&&m.author_role!=='client'?'Empresa - histórico':m.author_role==='ai'?(m.author_name==='Luiza'?'Luiza - Atendimento':m.author_name||'Assistente virtual'):m.author_role==='client'?m.author_name.toUpperCase():m.author_name==='Lucas - CEO'?m.author_name:(labelSector(m.author_sector)||'Equipe').toUpperCase()+' — '+m.author_name;
-    add(item,'strong',heading);add(item,'div',m.body,'body');const foot=add(item,'div',null,'bubble-footer');add(foot,'time',dt(m.created_at).split(',').at(-1)?.trim()||'');if(m.wa_status&&m.author_role!=='client'){const titles={accepted:'Aceita',sent:'Enviada',delivered:'Entregue',read:'Lida',failed:'Falhou'};const tick=add(foot,'span',m.wa_status==='read'||m.wa_status==='delivered'?'✓✓':m.wa_status==='sent'?'✓':m.wa_status==='failed'?'!':'○','message-state '+m.wa_status);tick.title=titles[m.wa_status]||m.wa_status;tick.setAttribute('aria-label',tick.title)}if(m.wa_origin==='history')add(foot,'small','Histórico importado')
+    add(item,'strong',heading);if(m.wa_image_id){renderWhatsAppPhoto(item,m,()=>rev===revision&&selected===id&&serial===epoch);const caption=m.body.replace(/^\[Imagem\]\s*/,'');if(caption)add(item,'div',caption,'body')}else add(item,'div',m.body,'body');const foot=add(item,'div',null,'bubble-footer');add(foot,'time',dt(m.created_at).split(',').at(-1)?.trim()||'');if(m.wa_status&&m.author_role!=='client'){const titles={accepted:'Aceita',sent:'Enviada',delivered:'Entregue',read:'Lida',failed:'Falhou'};const tick=add(foot,'span',m.wa_status==='read'||m.wa_status==='delivered'?'✓✓':m.wa_status==='sent'?'✓':m.wa_status==='failed'?'!':'○','message-state '+m.wa_status);tick.title=titles[m.wa_status]||m.wa_status;tick.setAttribute('aria-label',tick.title)}if(m.wa_origin==='history')add(foot,'small','Histórico importado')
    }
    if(!msg.rows.length)empty(messagesPanel,'Nenhuma mensagem registrada.');
    if(older)messagesPanel.scrollTop=Math.max(0,messagesPanel.scrollHeight-before+top);else if(near)messagesPanel.scrollTop=messagesPanel.scrollHeight;else messagesPanel.scrollTop=top;showContext(current,events)

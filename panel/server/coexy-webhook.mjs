@@ -29,6 +29,7 @@ async function readLimited(req){
 }
 const digits=(x,min,max)=>typeof x==='string'&&new RegExp('^\\d{'+min+','+max+'}$').test(x);
 const str=(v,max)=>typeof v==='string'?v.trim().slice(0,max):'';
+function imageReference(m){const id=m?.type==='image'?String(m.image?.id??''):'';return digits(id,5,40)?{image_id:id}:{}}
 function bodyText(m){
  const type=str(m.type,40);
  if(type==='text')return str(m.text?.body,6000);
@@ -58,7 +59,7 @@ export function parseMeta(payload){
     const body=bodyText(m);if(!body)throw Error('message');
     let provider_at=null;
     if(m.timestamp!=null){const t=String(m.timestamp);if(!/^\d{1,12}$/.test(t))throw Error('timestamp');const d=new Date(Number(t)*1000);if(!Number.isFinite(d.getTime()))throw Error('timestamp');provider_at=d.toISOString()}
-    items.push({phone_number_id:pn,provider_message_id:m.id,phone:m.from,customer_name:contacts.get(m.from)||m.from,body,provider_at});
+    items.push({phone_number_id:pn,provider_message_id:m.id,phone:m.from,customer_name:contacts.get(m.from)||m.from,body,provider_at,...imageReference(m)});
    }
   }
  }
@@ -100,7 +101,7 @@ export function parseAux(payload){
        const direction=from===contact?'inbound':from===business&&(!to||to===contact)?'outbound':null;
        if(!direction||!when||!messageId(m?.id)){skipped++;continue}
        const body=bodyText(m)||'[Mensagem sem texto disponível]';
-       history.push({phone_number_id:pn,waba_id:waba,provider_message_id:m.id,phone:contact,direction,body,provider_at:when});
+       history.push({phone_number_id:pn,waba_id:waba,provider_message_id:m.id,phone:contact,direction,body,provider_at:when,...imageReference(m)});
        if(direction==='outbound'&&['sent','delivered','read','failed'].includes(m.history_context?.status))status(pn,{id:m.id,status:m.history_context.status},when);
       }
      }

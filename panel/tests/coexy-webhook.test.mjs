@@ -40,3 +40,10 @@ test('signed account alerts and name updates are persisted without enqueue',asyn
  const r=await handleWebhook(req(p),{env,fetcher:async(url,opts)=>{assert.match(url,/rpc\/luiza_coexy_aux$/);const x=JSON.parse(opts.body);assert.equal(x.p_events.length,3);assert.equal(x.p_history.length,0);return new Response(JSON.stringify({history:0,events:3,statuses:0,aux_ignored:0}),{status:200})}});
  assert.equal(r.status,200);assert.equal((await r.json()).events,3);
 });
+
+test('live image keeps the provider media ID and caption, not a URL',()=>{
+ const p=structuredClone(payload),m=p.entry[0].changes[0].value.messages[0];
+ m.type='image';m.image={id:'123456789012345',mime_type:'image/jpeg',caption:'Foto do produto',url:'https://untrusted.invalid/'};
+ const result=parseMeta(p).items[0];assert.equal(result.image_id,'123456789012345');assert.equal(result.body,'[Imagem]\nFoto do produto');assert.ok(!('url' in result));
+ m.image.id='../../invalid';assert.equal(parseMeta(p).items[0].image_id,undefined);
+});
