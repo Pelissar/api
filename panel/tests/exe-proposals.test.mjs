@@ -17,3 +17,9 @@ test('preview cannot generate a persistent proposal',async()=>{
  const r=await generateReply({...common,fetcher:async()=>Response.json({choices:[{message:{content:JSON.stringify({reply:'Olá',sector:null,proposal:{title:'Teste',scope:'Teste'}})}}]})});
  assert.equal(r.proposal,undefined);
 });
+
+test('a yes response to a new question is not swallowed by quote acknowledgement',async()=>{
+ let called=false;
+ const r=await generateReply({...common,history:[{author_role:'client',body:'Sim'}],proposalEnabled:true,existingProposal:{id:'test',status:'DRAFT'},fetcher:async()=>{called=true;return Response.json({choices:[{message:{content:'{"reply":"Entendi.","sector":null,"proposal":null}'}}]})}});
+ assert.equal(called,true);assert.equal(r.reply,'Entendi.');
+});

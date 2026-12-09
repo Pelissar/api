@@ -56,16 +56,4 @@ CREATE FUNCTION public.luiza_wa_prepare_proposal(p_id uuid,p_lease uuid,p_propos
  LANGUAGE sql SECURITY INVOKER SET search_path='' AS $$ SELECT luiza_private.wa_prepare_proposal(p_id,p_lease,p_proposal) $$;
 REVOKE ALL ON FUNCTION luiza_private.wa_prepare_proposal(uuid,uuid,jsonb),public.luiza_wa_prepare_proposal(uuid,uuid,jsonb) FROM PUBLIC,anon,authenticated,service_role;
 GRANT EXECUTE ON FUNCTION luiza_private.wa_prepare_proposal(uuid,uuid,jsonb),public.luiza_wa_prepare_proposal(uuid,uuid,jsonb) TO service_role;
--- Backfill exactly the user's current test conversation, based on its actual messages.
-INSERT INTO public.exe_proposals(tenant_id,thread_id,source_id,customer_name,title,scope)
-SELECT t.tenant_id,t.id,'1c4864f2-1677-480e-8f28-2118f8f06ae7'::uuid,t.customer_name,
-'Desenvolvimento de página institucional',
-'Objetivo: apresentar o negócio do cliente em uma página simples.\n\nEscopo solicitado:\n- Desenvolvimento de uma página institucional para apresentar a empresa.\n- Inclusão do Instagram da empresa.\n- Inclusão do número do WhatsApp para contato.\n- Considerar a referência visual enviada pelo cliente; a imagem precisa ser conferida pela equipe.\n\nA confirmar pela equipe: identidade visual, textos, links e dados finais de contato, hospedagem/domínio, prazo e condições comerciais. O cliente informou que não deseja adicionar outros detalhes neste momento.'
-FROM public.luiza_threads t
-WHERE t.id='6c5a5382-831b-4f89-9911-14212cd4eec3' AND t.tenant_id='04048ae4-6dcb-4f77-9c70-c3d62bd895c5' AND t.phone='5513992142175'
-AND EXISTS(SELECT 1 FROM public.luiza_messages m WHERE m.id='1c4864f2-1677-480e-8f28-2118f8f06ae7' AND m.thread_id=t.id AND m.author_role='client')
-ON CONFLICT(thread_id) DO NOTHING;
-UPDATE public.exe_proposals SET scope=replace(scope,E'\\n',E'\n') WHERE thread_id='6c5a5382-831b-4f89-9911-14212cd4eec3' AND tenant_id='04048ae4-6dcb-4f77-9c70-c3d62bd895c5';
-UPDATE public.luiza_preferences SET response_style=left(response_style||E'\nEm solicitações de orçamento, não repita perguntas quando o cliente confirmar que terminou de fornecer os detalhes. Organize os requisitos e deixe preços, prazo e condições para a equipe. Não prometa uma proposta já pronta ou um contato que ainda não ocorreu.',4000),updated_at=now()
-WHERE tenant_id='04048ae4-6dcb-4f77-9c70-c3d62bd895c5';
 NOTIFY pgrst,'reload schema';

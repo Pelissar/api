@@ -241,6 +241,7 @@ async function chat(p,history,revision){
   const contact=add(ctx,'div',null,'contact-card');const av=add(contact,'div',null,'avatar contact-avatar');av.append(icon('profile'));const cd=add(contact,'div');add(cd,'strong',t.customer_name);add(cd,'small',t.phone||'Portal web');
   for(const [k,v]of [['Assunto',t.subject],['Canal',t.channel==='whatsapp'?'WhatsApp':'Chat web'],['Setor',labelSector(t.sector)],['Situação',stateNames[t.status]],['Responsável',t.assigned_name||(t.sector==='ATENDIMENTO'?assistantName:waitingSector(t)?assistantName+' · aguardando setor':'Não atribuído')],['Criado em',dt(t.created_at)]]){const r=add(ctx,'div',null,'row');add(r,'small',k);add(r,'strong',v||'—')}
   const controls=add(ctx,'div',null,'context-actions');
+  if(isAdmin()||['SUPORTE','FINANCEIRO'].includes(me.sector))btn(controls,'Proposta comercial',()=>go('proposals',t.id),'secondary');
   if(canClaim)add(controls,'p','O assistente continua disponível até um atendente assumir.','sub');
   if(!ended&&(owner||(isAdmin()&&!t.assigned_to))){const opts=sectorsList.filter(([code])=>code!==t.sector);const s=select(controls,'Transferir para',opts,opts[0]?.[0]);btn(controls,'Transferir',()=>route('transfer',s.value),'secondary');if(t.sector!=='ATENDIMENTO'||owner)btn(controls,'Devolver à automação',()=>route('return_ai'),'ghost')}
   if(!ended&&t.sector!=='ATENDIMENTO'&&t.assigned_to&&(owner||isAdmin()))btn(controls,'Liberar conversa',()=>route('release'),'ghost');
@@ -289,6 +290,7 @@ async function proposalsPage(p){
   const c=cell(tr,x.title);add(c,'div',x.customer_name,'sub');badge(cell(tr,''),labels[x.status]||x.status,x.status==='DRAFT'?'warn':'neutral');cell(tr,x.price==null?'A definir':money(x.price));cell(tr,x.recurring_price==null?'—':money(x.recurring_price));cell(tr,dt(x.updated_at));const a=cell(tr,'');btn(a,'Revisar',()=>edit(x),'secondary');btn(a,'Conversa',()=>go('chat',x.thread_id),'ghost');
  })}
  search.oninput=draw;filter.onchange=draw;draw();
+ const linked=selected?rows.find(x=>x.thread_id===selected):null;if(linked)edit(linked);else if(selected)add(editor,'p','Ainda não existe proposta registrada para este atendimento.','notice');
  function edit(x){
   clear(editor);
   const panel=box(editor,'Revisar proposta','Cliente: '+x.customer_name);

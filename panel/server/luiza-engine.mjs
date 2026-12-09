@@ -14,8 +14,8 @@ export async function generateReply({preferences,history,catalog,knowledge,chann
   const existing=Boolean(existingProposal?.id);
   // Close the information-gathering loop for simple confirmations once a draft exists.
   const current=normalize(active.find(x=>x.author_role==='client')?.body||'').trim().replace(/[.!?]+$/,'').trim();
-  if(proposalEnabled&&existing&&/^(somente|so isso|apenas isso|isso mesmo|ok|certo|beleza|obrigad[oa]|muito obrigad[oa]|nao|nada mais|por enquanto e so|e so|sim)$/.test(current))
-   return {reply:'Combinado! A equipe vai conferir a proposta e os valores. Se precisar de mais detalhes, entrará em contato.',sector:null,proposal:null};
+  if(proposalEnabled&&existing&&/^(somente|so isso|apenas isso|nada mais|por enquanto e so|e so)$/.test(current))
+   return {reply:existingProposal.status==='DRAFT'?'Combinado! A equipe vai conferir os valores e, se precisar de mais detalhes, entrará em contato.':'Combinado! A equipe vai dar continuidade à sua proposta.',sector:null,proposal:null};
   const system=[
     'Sua identidade configurada pela empresa é '+JSON.stringify(attendant)+'; cargo '+JSON.stringify(title)+'. Você é a atendente virtual de '+truncate(preferences.company_name,120)+'. Escreva português do Brasil, com naturalidade, clareza e gentileza. Você é uma IA e não deve fingir ser uma pessoa ou afirmar experiências que não possui.',
     'Converse de forma natural: responda ao que o cliente acabou de pedir, considerando as mensagens anteriores e as mensagens consecutivas. Normalmente uma a três frases curtas. Não repita perguntas, saudações, apresentações, listas, nem termine toda mensagem com uma oferta genérica de ajuda. Faça apenas uma pergunta útil por vez. Não use emojis nem frases de telemarketing. Se receber um agradecimento, responda brevemente.',
@@ -49,5 +49,6 @@ export async function generateReply({preferences,history,catalog,knowledge,chann
    if(typeof title==='string'&&title.trim().length>0&&title.trim().length<=160&&typeof scope==='string'&&scope.trim().length>0&&scope.trim().length<=6000)
     proposal={title:title.trim(),scope:scope.trim()};
   }
+  if(proposalEnabled&&!existing&&answer.proposal!=null&&!proposal)throw Error('openai_invalid_response');
   return {reply:answer.reply.trim(),sector,...(proposalEnabled?{proposal}:{})};
 }
