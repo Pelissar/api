@@ -27,7 +27,7 @@ export async function runQueue({env=process.env,fetcher=fetch}={}){
     list('luiza_messages',{select:'id,author_role,author_name,body,created_at,wa_origin',thread_id:'eq.'+j.thread_id,internal:'eq.false',order:'created_at.desc,id.desc',limit:'24'}),
     list('luiza_catalog',{select:'kind,name,sku,category,description,details,price,stock,lead_time,sector',tenant_id:'eq.'+j.tenant_id,active:'eq.true',order:'updated_at.desc',limit:'500'}),
     list('luiza_knowledge',{select:'title,content',tenant_id:'eq.'+j.tenant_id,active:'eq.true',order:'updated_at.desc',limit:'200'}),
-    list('luiza_threads',{select:'sector,status,assigned_to,ai_paused',id:'eq.'+j.thread_id,tenant_id:'eq.'+j.tenant_id,limit:'1'}),
+    list('luiza_threads',{select:'sector,status,assigned_to,ai_paused,phone',id:'eq.'+j.thread_id,tenant_id:'eq.'+j.tenant_id,limit:'1'}),
     list('exe_proposals',{select:'id,title,status',thread_id:'eq.'+j.thread_id,tenant_id:'eq.'+j.tenant_id,limit:'1'})
    ]);
    const t=threads[0];
@@ -36,7 +36,8 @@ export async function runQueue({env=process.env,fetcher=fetch}={}){
    if(!available||!prefs[0]?.ai_enabled||!prefs[0]?.auto_whatsapp_enabled||hist.find(m=>m.author_role==='client'&&m.wa_origin!=='history')?.id!==j.source_id){
     await rpc('luiza_wa_prepare',{p_id:j.id,p_lease:j.lease,p_body:null,p_handoff:null});return {state:'cancelled'};
    }
-   const answer=await generateReply({preferences:prefs[0],history:hist,catalog,knowledge,channel:'whatsapp',pendingSector:waiting?t.sector:null,proposalEnabled:true,existingProposal:proposals[0]||null,key,model:env.OPENAI_MODEL||'gpt-4o-mini',fetcher});
+   const phone=String(t.phone||'').replace(/\D/g,'');const profile=phone?(await list('exe_customers',{select:'full_name,person_type,company_name,trade_name,email,city,state,document,postal_code,address',tenant_id:'eq.'+j.tenant_id,phone:'eq.'+phone,limit:'1'}))[0]||null:null;
+   const answer=await generateReply({customerProfile:profile,preferences:prefs[0],history:hist,catalog,knowledge,channel:'whatsapp',pendingSector:waiting?t.sector:null,proposalEnabled:true,existingProposal:proposals[0]||null,key,model:env.OPENAI_MODEL||'gpt-4o-mini',fetcher});
    body=answer.reply;handoff=answer.sector;proposal=answer.proposal;
   }
   const prepared=proposal?await rpc('luiza_wa_prepare_proposal',{p_id:j.id,p_lease:j.lease,p_proposal:proposal}):await rpc('luiza_wa_prepare',{p_id:j.id,p_lease:j.lease,p_body:body??null,p_handoff:handoff??null});
