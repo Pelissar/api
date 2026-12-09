@@ -4,8 +4,8 @@
   publish = "public"
 
 [build.environment]
-  # Public signature metadata only; actual credentials remain scanned.
-  SECRETS_SCAN_OMIT_KEYS = "COEXY_WEBHOOK_SIGNATURE_HEADER,COEXY_WEBHOOK_SIGNATURE_FORMAT"
+  # Public signature metadata and model name only; actual credentials remain scanned.
+  SECRETS_SCAN_OMIT_KEYS = "COEXY_WEBHOOK_SIGNATURE_HEADER,COEXY_WEBHOOK_SIGNATURE_FORMAT,OPENAI_MODEL"
 
 [functions]
   directory = "functions"
