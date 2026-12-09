@@ -23,7 +23,9 @@ assert.ok(!body.includes("token=d.access_token"),'Login code leaked');
 new Function(body);
 const html=panel.replace('<title>EXE AI | Acesso empresarial</title>','<title>EXE AI | Demonstração do painel</title>')
 .replace('<script src="/app.js" defer></script>','<link rel="stylesheet" href="/demo.css"><meta http-equiv="Content-Security-Policy" content="connect-src \'none\'; form-action \'none\'; object-src \'none\'"><script src="/demo-app.js" defer></script>')
-.replace('<body>','<body class="exe-demo"><div class="demo-ribbon"><strong>Demonstração · interface real da EXE AI</strong><span>Dados fictícios • sem envio de mensagens • somente leitura</span><a href="/painel.html">Acessar sua conta</a></div>')
+.replace('<body>','<body class="exe-demo"><div class="demo-ribbon"><strong>Demonstração · interface real da EXE AI</strong><span>Dados fictícios • sem envio de mensagens • somente leitura</span></div>')
+.replace('<main id="login" class="login">','<main id="login" class="login" hidden>')
+.replaceAll('href="/"','href="/demo.html"')
 .replace('Acesso seguro ao ambiente empresarial da EXE AI.','Demonstração da interface real com dados fictícios e sem conexão com a operação.');
 assert.ok(html.includes('/demo-app.js')&&!html.includes('src="/app.js"'));
 await fs.writeFile('public/demo-app.js',body);
