@@ -37,7 +37,7 @@ export async function runQueue({env=process.env,fetcher=fetch}={}){
     await rpc('luiza_wa_prepare',{p_id:j.id,p_lease:j.lease,p_body:null,p_handoff:null});return {state:'cancelled'};
    }
    const phone=String(t.phone||'').replace(/\D/g,'');const profile=phone?(await list('exe_customers',{select:'full_name,person_type,company_name,trade_name,email,city,state,document,postal_code,address',tenant_id:'eq.'+j.tenant_id,phone:'eq.'+phone,limit:'1'}))[0]||null:null;
-   const answer=await generateReply({customerProfile:profile,preferences:prefs[0],history:hist,catalog,knowledge,channel:'whatsapp',pendingSector:waiting?t.sector:null,proposalEnabled:true,existingProposal:proposals[0]||null,key,model:env.OPENAI_MODEL||'gpt-4o-mini',fetcher});
+   const answer=await generateReply({proposalSent:j.proposal_sent===true,customerProfile:profile,preferences:prefs[0],history:hist,catalog,knowledge,channel:'whatsapp',pendingSector:waiting?t.sector:null,proposalEnabled:true,existingProposal:proposals[0]||null,key,model:env.OPENAI_MODEL||'gpt-4o-mini',fetcher});
    body=answer.reply;handoff=answer.sector;proposal=answer.proposal;
   }
   const prepared=proposal?await rpc('luiza_wa_prepare_proposal',{p_id:j.id,p_lease:j.lease,p_proposal:proposal}):await rpc('luiza_wa_prepare',{p_id:j.id,p_lease:j.lease,p_body:body??null,p_handoff:handoff??null});
