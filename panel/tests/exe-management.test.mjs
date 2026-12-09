@@ -45,3 +45,38 @@ test('new EXE AI domains permit CORS without weakening private management authen
  }
  assert.equal(hits,4);
 });
+
+test('technical integration actions reject corporate admins before provider or private RPC',async()=>{
+ const calls=[];
+ const h=createManagementHandler({env,fetcher:async(url,opts)=>{
+  if(url.endsWith('/auth/v1/user'))return Response.json({id:owner});
+  calls.push(JSON.parse(opts.body).p_action);return Response.json({owner:false,admin:true,tenant_id:tenant});
+ }});
+ for(const action of ['list_integrations','update_integration','link_integration','integration_diagnose'])
+  assert.equal((await h(req(action,{tenant_id:tenant}))).status,403);
+ assert.deepEqual(calls,['access','access','access','access']);
+});
+test('corporate admin credential changes check scoped account before Auth API and revoke sessions',async()=>{
+ const calls=[];
+ const h=createManagementHandler({env,fetcher:async(url,opts)=>{
+  if(url.endsWith('/auth/v1/user'))return Response.json({id:owner});
+  const body=JSON.parse(opts.body);if(url.includes('/auth/v1/admin/users/')){
+   calls.push('auth-update');assert.equal(url.split('/').at(-1),uid);assert.equal(body.email,'staff@example.invalid');assert.equal(body.email_confirm,true);assert.equal(body.password,'test-password-123');return Response.json({id:uid});
+  }
+  calls.push(body.p_action);assert.ok(!Object.hasOwn(body.p_data,'password'));
+  if(body.p_action==='access')return Response.json({owner:false,admin:true,tenant_id:tenant});
+  if(body.p_action==='check_user_edit')return Response.json({user_id:uid,role:'team',email:'old@example.invalid'});
+  return Response.json({updated:true});
+ }});
+ const r=await h(req('update_user',{tenant_id:tenant,user_id:uid,display_name:'Staff test',sector:'SUPORTE',active:true,email:'staff@example.invalid',password:'test-password-123'}));
+ assert.equal(r.status,200);assert.deepEqual(calls,['access','check_user_edit','auth-update','revoke_user_sessions','update_user']);
+ assert.equal((await r.json()).data.credentials_updated,true);
+});
+test('admin can update only own profile name through actor-bound RPC',async()=>{
+ const h=createManagementHandler({env,fetcher:async(url,opts)=>{
+  if(url.endsWith('/auth/v1/user'))return Response.json({id:owner});
+  const b=JSON.parse(opts.body);if(b.p_action==='access')return Response.json({owner:false,admin:true,tenant_id:tenant});
+  assert.equal(b.p_actor,owner);assert.equal(b.p_action,'profile_name');assert.deepEqual(b.p_data,{tenant_id:tenant,display_name:'Novo nome'});return Response.json({updated:true,display_name:'Novo nome'});
+ }});
+ assert.equal((await h(req('profile_name',{tenant_id:tenant,user_id:uid,display_name:'Novo nome'}))).status,200);
+});
