@@ -3,6 +3,10 @@
   command = "npm run build"
   publish = "public"
 
+[build.environment]
+  # Public signature metadata only; actual credentials remain scanned.
+  SECRETS_SCAN_OMIT_KEYS = "COEXY_WEBHOOK_SIGNATURE_HEADER,COEXY_WEBHOOK_SIGNATURE_FORMAT"
+
 [functions]
   directory = "functions"
 
