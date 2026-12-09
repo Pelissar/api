@@ -1,11 +1,15 @@
 // Server-only company and account administration. Never trust a caller-supplied actor.
 const ORIGINS=new Set(['https://pelissaria.netlify.app','https://deploy-preview-1--pelissaria.netlify.app']);
+function allowedOrigins(extra){const result=new Set(ORIGINS);for(const entry of String(extra||'').split(',')){try{const u=new URL(entry.trim());if(u.protocol==='https:'&&u.origin===entry.trim())result.add(u.origin)}catch{}}return result}
 const UUID=/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 const AUTH=/^Bearer [A-Za-z0-9._-]{20,8192}$/;
 const SECTORS=new Set(['SUPORTE','TECNICO','FINANCEIRO']);
 const ROLES=new Set(['admin','team','client']);
 const clean=(x,n)=>typeof x==='string'?x.trim().slice(0,n):'';
 const knownErrors={
+ EXE_ADMIN_EXISTS:[409,'Esta empresa já possui administrador. A recuperação de senha deve ser feita pelo próprio responsável.'],
+ EXE_ADMIN_REQUIRED:[400,'Cadastre a empresa junto com o primeiro administrador.'],
+ EXE_SEPARATE_IDENTITY:[403,'Este login não pode ser vinculado à operação.'],
  EXE_TEAM_LIMIT:[409,'Esta empresa já possui cinco usuários de equipe ativos. Desative um acesso antes de cadastrar outro.'],
  EXE_DENIED:[403,'Você não tem permissão para esta operação.'],
  EXE_INVALID:[400,'Confira os dados informados.'],
@@ -24,9 +28,10 @@ async function limitedJSON(req){
  try{const x=JSON.parse(new TextDecoder('utf-8',{fatal:true}).decode(bytes));if(!x||Array.isArray(x)||typeof x!=='object')throw Error();return x}catch{throw new ManagementError(400,'Dados inválidos.')}
 }
 export function createManagementHandler({env,fetcher=fetch}){
+ const origins=allowedOrigins(env.EXE_ALLOWED_ORIGINS);
  return async function(req){
   const origin=req.headers.get('origin')||'';
-  if(!ORIGINS.has(origin))return new Response(null,{status:403,headers:{'Cache-Control':'no-store'}});
+  if(!origins.has(origin))return new Response(null,{status:403,headers:{'Cache-Control':'no-store'}});
   if(req.method==='OPTIONS')return new Response(null,{status:204,headers:{...headers(origin),'Access-Control-Max-Age':'600'}});
   if(req.method!=='POST')return respond(origin,405,{message:'Método não permitido.'});
   const auth=req.headers.get('authorization')||'';
@@ -48,14 +53,42 @@ export function createManagementHandler({env,fetcher=fetch}){
    const action=body.action, data=body.data&&typeof body.data==='object'&&!Array.isArray(body.data)?body.data:{};
    const access=await rpc('access');
    if(action==='access')return respond(origin,200,{data:access});
-   if(!access?.admin)throw new ManagementError(403,'Somente administradores podem gerenciar acessos.');
-   if(action==='list_companies'||action==='create_company'){
-    if(!access.owner)throw new ManagementError(403,'Somente o proprietário da plataforma pode gerenciar empresas.');
+   if(!access?.admin)throw new ManagementError(403,'Sua conta não possui permissão para gerenciar acessos.');
+   const initialPassword=()=>Array.from(crypto.getRandomValues(new Uint8Array(24)),b=>b.toString(16).padStart(2,'0')).join('')+'Aa!7';
+   const emailSetup=async email=>{
+    try{
+     const result=await fetcher(base+'/auth/v1/recover?redirect_to='+encodeURIComponent(origin+'/primeiro-acesso.html'),{method:'POST',headers:{apikey:anon,'Content-Type':'application/json'},body:JSON.stringify({email}),redirect:'error',signal:AbortSignal.timeout(12000)});
+     await result.body?.cancel();return result.ok?'requested':'pending';
+    }catch{return 'pending'}
+   };
+   const provisionAuth=async({email,tenant,provision,password,check})=>{
+    if(check?.user_id)return check.user_id;
+    const created=await fetcher(base+'/auth/v1/admin/users',{method:'POST',headers:adminHeaders,body:JSON.stringify({email,password,email_confirm:true,app_metadata:{exe_provision_id:provision,exe_tenant_id:tenant,exe_actor_id:actor}}),redirect:'error',signal:AbortSignal.timeout(12000)});
+    if(!created.ok){await created.body?.cancel();return null;}
+    const x=await created.json();return x?.id||x?.user?.id;
+   };
+   if(action==='list_companies'||action==='create_company'||action==='provision_company'){
+    if(!access.owner)throw new ManagementError(403,'Você não tem permissão para esta operação.');
     if(action==='list_companies')return respond(origin,200,{data:await rpc(action)});
-    return respond(origin,201,{data:await rpc(action,{name:clean(data.name,120),slug:clean(data.slug,60).toLowerCase()})});
+    if(action==='create_company')throw new ManagementError(400,'Informe também os dados do primeiro administrador.');
+    const company={name:clean(data.name,120),slug:clean(data.slug,60).toLowerCase(),display_name:clean(data.display_name,100),email:clean(data.email,254).toLowerCase(),plan_id:data.plan_id||null,provision_id:data.provision_id};
+    if(company.name.length<2||company.display_name.length<2||!/^[a-z0-9][a-z0-9-]{1,58}[a-z0-9]$/.test(company.slug)||!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(company.email)||!UUID.test(company.provision_id||'')||(company.plan_id&&!UUID.test(company.plan_id)))throw new ManagementError(400,'Informe empresa, identificador, nome e e-mail do administrador e plano válido.');
+    if('password' in data)throw new ManagementError(400,'A senha é definida pelo responsável da empresa.');
+    let prepared=await rpc('prepare_company',company);
+    if(!prepared?.id||!UUID.test(prepared.id))throw new ManagementError(503,'Cadastro não confirmado. Repita o envio neste mesmo formulário.');
+    let uid=prepared.user_id;
+    if(!prepared.completed&&!uid){
+     uid=await provisionAuth({email:company.email,tenant:prepared.id,provision:company.provision_id,password:initialPassword(),check:prepared});
+     if(!uid){prepared=await rpc('prepare_company',company);uid=prepared.user_id;}
+    }
+    if(!UUID.test(uid||''))throw new ManagementError(503,'Não foi possível criar o login. Repita o envio neste mesmo formulário.');
+    const saved=prepared.completed?prepared:await rpc('finish_company',{...company,user_id:uid});
+    if(saved?.id!==prepared.id||saved?.user_id!==uid||!saved.completed)throw new ManagementError(503,'Cadastro não confirmado. Repita o envio neste mesmo formulário.');
+    const activation=await emailSetup(company.email);
+    return respond(origin,201,{data:{id:saved.id,name:company.name,slug:company.slug,admin_email:company.email,activation}});
    }
    const tenant=clean(data.tenant_id,120)||access.tenant_id;
-   if(!access.owner&&tenant!==access.tenant_id)throw new ManagementError(403,'Empresa não autorizada.');
+   if(!tenant||(!access.owner&&tenant!==access.tenant_id))throw new ManagementError(403,'Empresa não autorizada.');
    if(action==='list_users')return respond(origin,200,{data:await rpc(action,{tenant_id:tenant})});
    if(action==='update_user'){
     if(!UUID.test(data.user_id||'')||typeof data.active!=='boolean')throw new ManagementError(400,'Confira os dados do acesso.');
@@ -63,8 +96,11 @@ export function createManagementHandler({env,fetcher=fetch}){
    }
    if(action!=='create_user')throw new ManagementError(400,'Ação inválida.');
    const email=clean(data.email,254).toLowerCase(),name=clean(data.display_name,100),role=data.role,sector=role==='team'?clean(data.sector,20):null;
-   const pass=typeof data.password==='string'?data.password:'',provision=data.provision_id;
-   if(name.length<2||!email.includes('@')||!ROLES.has(role)||(role==='admin'&&!access.owner)||(role==='team'&&!SECTORS.has(sector))||!UUID.test(provision||'')||pass.length<12||new TextEncoder().encode(pass).length>72)throw new ManagementError(400,'Confira e-mail, nome, perfil, setor e senha inicial (mínimo de 12 caracteres, até 72 bytes).');
+   const privateAdmin=access.owner&&role==='admin';
+   if(access.owner&&!privateAdmin||!access.owner&&role==='admin')throw new ManagementError(403,'Perfil não permitido.');
+   if(privateAdmin&&'password' in data)throw new ManagementError(400,'A senha é definida pelo responsável da empresa.');
+   const pass=privateAdmin?initialPassword():(typeof data.password==='string'?data.password:''),provision=data.provision_id;
+   if(name.length<2||!email.includes('@')||!ROLES.has(role)||(role==='team'&&!SECTORS.has(sector))||!UUID.test(provision||'')||pass.length<12||new TextEncoder().encode(pass).length>72)throw new ManagementError(400,'Confira e-mail, nome, perfil, setor e credenciais.');
    const provisionData={tenant_id:tenant,email,display_name:name,role,sector,provision_id:provision};
    // Database checks authorization and prevents claiming an existing user's email.
    let check=await rpc('check_create',provisionData),uid=check?.user_id;
@@ -82,7 +118,7 @@ export function createManagementHandler({env,fetcher=fetch}){
    // Do not delete a possibly committed user on an ambiguous network failure. Same form ID safely retries.
    const saved=await rpc('attach_user',{...provisionData,user_id:uid});
    if(saved?.user_id!==uid)throw new ManagementError(503,'Vínculo não confirmado. Repita o envio neste mesmo formulário.');
-   return respond(origin,201,{data:saved});
+   return respond(origin,201,{data:privateAdmin?{...saved,activation:await emailSetup(email)}:saved});
   }catch(e){return respond(origin,e instanceof ManagementError?e.status:503,{message:e instanceof ManagementError?e.message:'Operação não confirmada. Tente novamente no mesmo formulário.'})}
  };
 }
