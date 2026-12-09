@@ -18,3 +18,30 @@ test('company plus first administrator provisioned together with unrevealed rand
  }});const r=await h(req('provision_company',company));assert.equal(r.status,201);assert.deepEqual(seq,['access','prepare_company','auth','finish_company','email']);const body=await r.json();assert.equal(body.data.activation,'requested');assert.ok(!JSON.stringify(body).includes(generated));assert.ok(!('user_id' in body.data))});
 test('retries reuse existing provision and report email delivery failure without exposing secrets',async()=>{const h=createManagementHandler({env,fetcher:async(url,opts)=>{if(url.endsWith('/auth/v1/user'))return Response.json({id:owner});assert.ok(!url.includes('/admin/users'));if(url.includes('/auth/v1/recover?'))return Response.json({}, {status:429});const b=JSON.parse(opts.body);return Response.json(b.p_action==='access'?{owner:true,admin:true,tenant_id:null}:{id:tenant,user_id:uid,completed:true})}});const r=await h(req('provision_company',company));assert.equal(r.status,201);assert.equal((await r.json()).data.activation,'pending')});
 test('owner cannot supply a customer administrator password or create team accounts',async()=>{const h=createManagementHandler({env,fetcher:async(url,opts)=>{if(url.endsWith('/auth/v1/user'))return Response.json({id:owner});assert.equal(JSON.parse(opts.body).p_action,'access');return Response.json({owner:true,admin:true,tenant_id:null})}});assert.equal((await h(req('provision_company',{...company,password:'not-allowed'}))).status,400);assert.equal((await h(req('create_user',{tenant_id:tenant,role:'admin',password:'not-allowed'}))).status,400);assert.equal((await h(req('create_user',{tenant_id:tenant,role:'team'}))).status,403)});
+
+test('new EXE AI domains permit CORS without weakening private management authentication',async()=>{
+ let hits=0;
+ const h=createManagementHandler({env,fetcher:async(url,opts)=>{
+  hits++;
+  if(url.endsWith('/auth/v1/user'))return Response.json({id:owner});
+  assert.equal(JSON.parse(opts.body).p_actor,owner);
+  assert.equal(JSON.parse(opts.body).p_action,'access');
+  return Response.json({owner:true,admin:true,tenant_id:null});
+ }});
+ for(const origin of ['https://exeai26.netlify.app','https://deploy-preview-1--exeai26.netlify.app']){
+  const preflight=await h(new Request('https://test.invalid',{method:'OPTIONS',headers:{origin,'access-control-request-method':'POST','access-control-request-headers':'authorization,apikey,content-type'}}));
+  assert.equal(preflight.status,204);
+  assert.equal(preflight.headers.get('access-control-allow-origin'),origin);
+  assert.equal((await h(req('access',{},'',origin))).status,401);
+  const access=await h(req('access',{},'Bearer '+'x'.repeat(100),origin));
+  assert.equal(access.status,200);
+  assert.equal((await access.json()).data.owner,true);
+ }
+ assert.equal(hits,4);
+ for(const origin of ['https://exeai26.netlify.app.evil.invalid','https://other-site.netlify.app','http://exeai26.netlify.app']){
+  const preflight=await h(new Request('https://test.invalid',{method:'OPTIONS',headers:{origin}}));
+  assert.equal(preflight.status,403);
+  assert.equal(preflight.headers.get('access-control-allow-origin'),null);
+ }
+ assert.equal(hits,4);
+});

@@ -1,5 +1,5 @@
 // Server-only company and account administration. Never trust a caller-supplied actor.
-const ORIGINS=new Set(['https://pelissaria.netlify.app','https://deploy-preview-1--pelissaria.netlify.app']);
+const ORIGINS=new Set(['https://pelissaria.netlify.app','https://deploy-preview-1--pelissaria.netlify.app','https://exeai26.netlify.app','https://deploy-preview-1--exeai26.netlify.app']);
 function allowedOrigins(extra){const result=new Set(ORIGINS);for(const entry of String(extra||'').split(',')){try{const u=new URL(entry.trim());if(u.protocol==='https:'&&u.origin===entry.trim())result.add(u.origin)}catch{}}return result}
 const UUID=/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 const AUTH=/^Bearer [A-Za-z0-9._-]{20,8192}$/;
