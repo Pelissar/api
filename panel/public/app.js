@@ -107,7 +107,7 @@ async function chat(p,history,revision){
   const filtered=threads.filter(t=>{
    if(history&&filterMode!=='all'&&filterMode!=='open'&&!closed(t))return false;
    if(!history&&staff&&filterMode==='all'&&closed(t))return false;
-   if(filterMode==='ai'&&(closed(t)||t.sector!=='ATENDIMENTO'))return false;
+   if(filterMode==='ai'&&(closed(t)||t.sector!=='ATENDIMENTO'||t.ai_paused||t.assigned_to))return false;
    if(filterMode==='queue'&&!claimable(t))return false;
    if(filterMode==='mine'&&!owns(t))return false;
    if(filterMode==='open'&&closed(t)||filterMode==='closed'&&!closed(t))return false;
@@ -115,7 +115,7 @@ async function chat(p,history,revision){
    return [t.customer_name,t.subject,t.phone,t.assigned_name,labelSector(t.sector)].join(' ').toLowerCase().includes(activeSearch)
   });
   countLabel.textContent=filtered.length+' conversas exibidas';if(!filtered.length){empty(inbox,'Nenhuma conversa nesta fila.');return}
-  for(const t of filtered){const b=btn(inbox,'',()=>openThread(t.id),'thread'+(selected===t.id?' active':''));const av=add(b,'span',null,'avatar contact-avatar');av.append(icon('user'));av.setAttribute('aria-label','Contato sem foto disponível');const body=add(b,'div',null,'thread-body');const line=add(body,'div',null,'thread-line');add(line,'strong',staff?t.customer_name:t.subject);add(line,'small',dt(t.updated_at).split(',').at(-1)?.trim()||'');add(body,'small',staff?(t.phone||t.subject):labelSector(t.sector));const meta=add(body,'div',null,'thread-meta');badge(meta,state(t),t.sector==='ATENDIMENTO'?'neutral':claimable(t)?'warn':'');add(meta,'small',t.channel==='whatsapp'?'WhatsApp':'Web')}
+  for(const t of filtered){const b=btn(inbox,'',()=>openThread(t.id),'thread'+(selected===t.id?' active':''));const av=add(b,'span',null,'avatar contact-avatar');av.append(icon('profile'));av.setAttribute('aria-label','Contato sem foto disponível');const body=add(b,'div',null,'thread-body');const line=add(body,'div',null,'thread-line');add(line,'strong',staff?t.customer_name:t.subject);add(line,'small',dt(t.updated_at).split(',').at(-1)?.trim()||'');add(body,'small',staff?(t.phone||t.subject):labelSector(t.sector));const meta=add(body,'div',null,'thread-meta');badge(meta,state(t),t.sector==='ATENDIMENTO'?'neutral':claimable(t)?'warn':'');add(meta,'small',t.channel==='whatsapp'?'WhatsApp':'Web')}
  }
  search.oninput=()=>{activeSearch=search.value.toLowerCase().trim();drawList()};
  async function fetchList(){
@@ -132,7 +132,7 @@ async function chat(p,history,revision){
  let messagesPanel,headInfo,compose,sendStatus,ctx,noticeArea,loadMessages,input,internal,submit,suggest;
  async function openThread(id){
   const t=threads.find(x=>x.id===id);if(!t)return;epoch++;selected=id;current=t;messagePages=1;signature='';drawList();clear(middle);root.classList.add('thread-open');
-  const head=add(middle,'div',null,'chat-head');btn(head,'Voltar',()=>{root.classList.remove('thread-open')},'mobile-back ghost');const avatar=add(head,'div',null,'avatar contact-avatar');avatar.append(icon('user'));avatar.setAttribute('aria-label','Contato sem foto disponível');headInfo=add(head,'div',null,'chat-head-info');if(context)btn(head,'Detalhes',()=>context.classList.toggle('context-open'),'ghost context-toggle');
+  const head=add(middle,'div',null,'chat-head');btn(head,'Voltar',()=>{root.classList.remove('thread-open')},'mobile-back ghost');const avatar=add(head,'div',null,'avatar contact-avatar');avatar.append(icon('profile'));avatar.setAttribute('aria-label','Contato sem foto disponível');headInfo=add(head,'div',null,'chat-head-info');if(context)btn(head,'Detalhes',()=>context.classList.toggle('context-open'),'ghost context-toggle');
   loadMessages=btn(middle,'Carregar mensagens anteriores',async e=>{const b=e.currentTarget;b.disabled=true;messagePages++;try{await updateThread(true)}catch(e){note(error(e))}finally{b.disabled=false}},'ghost load-more');loadMessages.hidden=true;
   messagesPanel=add(middle,'div',null,'chat-messages');messagesPanel.setAttribute('aria-label','Histórico de mensagens');
   noticeArea=add(middle,'div',null,'conversation-notice');
