@@ -1,0 +1,15 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import {createHmac} from 'node:crypto';
+import {handleWebhook,parseMeta,verifySignature,webhookConfiguration} from '../server/coexy-webhook.mjs';
+const env={COEXY_WEBHOOK_SECRET:'test-only-secret-123456789',COEXY_WEBHOOK_SIGNATURE_HEADER:'x-test-signature',COEXY_WEBHOOK_SIGNATURE_FORMAT:'sha256-prefix',SUPABASE_SERVICE_ROLE_KEY:'mock-server-key'};
+const payload={object:'whatsapp_business_account',entry:[{changes:[{field:'messages',value:{metadata:{phone_number_id:'999999999999'},contacts:[{wa_id:'99999999999',profile:{name:'Contato teste'}}],messages:[{from:'99999999999',id:'test-message-id',type:'text',text:{body:'Teste'},timestamp:String(Math.floor(Date.now()/1000))}]}}]}]};
+const signed=(body)=>'sha256='+createHmac('sha256',env.COEXY_WEBHOOK_SECRET).update(body).digest('hex');
+const req=(obj,signature=null)=>{const body=JSON.stringify(obj);return new Request('https://test.invalid/webhook',{method:'POST',headers:{'content-type':'application/json','x-test-signature':signature??signed(body)},body})};
+test('signature verifies exact bytes',()=>{const b=Buffer.from(JSON.stringify(payload));assert.equal(verifySignature(b,signed(b),env.COEXY_WEBHOOK_SECRET,'sha256-prefix'),true);assert.equal(verifySignature(Buffer.concat([b,Buffer.from(' ')]),signed(b),env.COEXY_WEBHOOK_SECRET,'sha256-prefix'),false)});
+test('fails closed without explicit configuration',()=>{assert.equal(webhookConfiguration({...env,COEXY_WEBHOOK_SIGNATURE_FORMAT:''}).ready,false)});
+test('Meta parser ignores statuses and echoes',()=>{const p=structuredClone(payload);p.entry[0].changes.push({field:'messages',value:{statuses:[{id:'outbound'}]}},{field:'smb_message_echoes',value:{}});const d=parseMeta(p);assert.equal(d.items.length,1);assert.equal(d.items[0].body,'Teste');assert.equal(d.ignored,2)});
+test('invalid signature never invokes database',async()=>{let calls=0;const r=await handleWebhook(req(payload,'sha256='+'0'.repeat(64)),{env,fetcher:async()=>{calls++;throw Error()}});assert.equal(r.status,401);assert.equal(calls,0)});
+test('valid signature stores normalized messages',async()=>{const r=await handleWebhook(req(payload),{env,fetcher:async(url,opts)=>{assert.match(url,/rpc\/luiza_coexy_ingest$/);assert.equal(JSON.parse(opts.body).p_items[0].provider_message_id,'test-message-id');return new Response(JSON.stringify({accepted:1,duplicates:0,ignored:0}),{status:200})}});assert.equal(r.status,200);assert.equal((await r.json()).accepted,1)});
+test('unknown channels not confirmed as accepted',async()=>{const r=await handleWebhook(req(payload),{env,fetcher:async()=>new Response(JSON.stringify({accepted:0,duplicates:0,ignored:1}),{status:200})});assert.equal(r.status,409)});
+test('duplicate is acknowledged without new message',async()=>{const r=await handleWebhook(req(payload),{env,fetcher:async()=>new Response(JSON.stringify({accepted:0,duplicates:1,ignored:0}),{status:200})});assert.equal(r.status,200);assert.equal((await r.json()).duplicates,1)});

@@ -1,5 +1,6 @@
 const URL="https://zbqyqdabnsgptgnffoum.supabase.co",KEY="sb_publishable_evCHEPWx7BJe5v4wY2dc7w_Q2iUOkKY";
 import {checkOpenAI,checkSupabase,checkCoexy} from './checks.mjs';
+import {webhookConfiguration} from '../server/coexy-webhook.mjs';
 const reply=(code,data)=>new Response(JSON.stringify(data),{status:code,headers:{'Content-Type':'application/json','Cache-Control':'no-store','X-Content-Type-Options':'nosniff'}});
 export default async function handler(req){
  if(!['GET','POST'].includes(req.method))return reply(405,{error:'method_not_allowed'});
@@ -18,6 +19,6 @@ export default async function handler(req){
    const [openai,supabase,coexy]=await Promise.all([checkOpenAI(process.env.OPENAI_API_KEY,model),checkSupabase(URL,process.env.SUPABASE_SERVICE_ROLE_KEY,a[0].tenant_id),checkCoexy(process.env.COEXY_API_KEY)]);
    return reply(200,{openai,supabase,coexy,checkedAt:new Date().toISOString()});
   }
-  return reply(200,{coexyConfigured:Boolean(process.env.COEXY_API_KEY?.trim()),openaiConfigured:Boolean(process.env.OPENAI_API_KEY?.trim()),serviceConfigured:Boolean(process.env.SUPABASE_SERVICE_ROLE_KEY?.trim())});
+  return reply(200,{coexyConfigured:Boolean(process.env.COEXY_API_KEY?.trim()),openaiConfigured:Boolean(process.env.OPENAI_API_KEY?.trim()),serviceConfigured:Boolean(process.env.SUPABASE_SERVICE_ROLE_KEY?.trim()),webhook:webhookConfiguration()});
  }catch{return reply(503,{error:'verification_unavailable'})}
 }
