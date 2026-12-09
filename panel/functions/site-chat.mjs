@@ -10,7 +10,7 @@ const PUBLIC_KNOWLEDGE=[
  {title:'Auto Pro',content:'Pelissar Auto Pro é um software de gestão para oficinas mecânicas, disponível para comercialização. Consulte demonstração, licença e valor com a equipe.'},
  {title:'ORYON ERP Fiscal',content:'ORYON ERP Fiscal está em desenvolvimento; recursos fiscais dependem de homologação e configuração. Não afirme que emissão fiscal está disponível em produção.'},
  {title:'FoodNex',content:'FoodNex é um PDV para restaurantes em desenvolvimento, com gestão de pedidos, mesas e cardápio digital. Não prometa disponibilidade ou datas de lançamento.'},
- {title:'Orçamento e atendimento',content:'Orçamentos personalizados no formulário do site. Contato comercial WhatsApp (13) 99214-2175. Se desejar falar com uma pessoa, encaminhe para SUPORTE. Não invente valores, descontos, prazos, estoque ou ações realizadas.'}
+ {title:'Orçamento e atendimento',content:'Orçamentos personalizados no formulário do site. Contato comercial WhatsApp (18) 92008-7819. Se desejar falar com uma pessoa, encaminhe para SUPORTE. Não invente valores, descontos, prazos, estoque ou ações realizadas.'}
 ];
 const msg={
  missing:'Ainda não há uma conversa.',expired:'Esta sessão expirou. Inicie outra conversa.',
