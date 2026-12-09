@@ -25,7 +25,7 @@ export default async function handler(req){
   if(!preview){
    [thread]=await list('luiza_threads',{select:'id,tenant_id,customer_id,channel,sector,ai_paused,status,assigned_to',id:'eq.'+body.thread_id,limit:'1'},token);
    if(!thread||thread.tenant_id!==actor.tenant_id||(auto&&thread.channel!=='web')||['RESOLVED','CLOSED'].includes(thread.status))return reply(403,{message:'Atendimento não autorizado.'});
-   if(auto&&(thread.customer_id!==user.id||thread.ai_paused||thread.sector!=='ATENDIMENTO'))return reply(200,{state:'skipped'});
+   if(auto&&(thread.customer_id!==user.id||thread.assigned_to||!((thread.sector==='ATENDIMENTO'&&!thread.ai_paused)||(thread.status==='TRANSFERRED'&&['FINANCEIRO','TECNICO','SUPORTE'].includes(thread.sector)))))return reply(200,{state:'skipped'});
    if(!auto&&(thread.assigned_to!==user.id||(thread.sector==='ATENDIMENTO'&&actor.role!=='admin')||!thread.ai_paused||(actor.role==='team'&&actor.sector!==thread.sector)))return reply(403,{message:'Assuma a conversa encaminhada antes de solicitar sugestões.'});
   }
   const key=process.env.OPENAI_API_KEY?.trim();
@@ -43,7 +43,7 @@ export default async function handler(req){
     list('luiza_knowledge',{select:'title,content',tenant_id:'eq.'+actor.tenant_id,active:'eq.true',order:'updated_at.desc',limit:'200'},credential,options)
   ]);
   if(!history.length||auto&&history[0].id!==source)return reply(200,{state:'skipped'});
-  const {reply:generated,sector}=await generateReply({preferences,history,catalog,knowledge,channel:thread?.channel||'web',key});
+  const {reply:generated,sector}=await generateReply({preferences,history,catalog,knowledge,channel:thread?.channel||'web',pendingSector:auto&&thread?.status==='TRANSFERRED'?thread.sector:null,key});
   if(!auto)return reply(200,{reply:generated,sector});
   const saved=await call('/rest/v1/rpc/luiza_ai_finish',service,{...options,method:'POST',body:{p_thread:thread.id,p_source:source,p_body:generated,p_sector:sector}});
   return reply(200,{state:saved?'replied':'skipped'});
