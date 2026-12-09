@@ -1,4 +1,4 @@
--- Image references follow the existing message and thread RLS. No provider token or raw media URL in the database/browser.
+-- Image references follow the existing message and thread RLS. No provider tokens or raw media URLs.
 ALTER TABLE public.luiza_messages ADD COLUMN IF NOT EXISTS wa_image_id text CHECK(wa_image_id IS NULL OR wa_image_id ~ '^[0-9]{5,40}$');
 GRANT SELECT(wa_image_id) ON public.luiza_messages TO authenticated;
 CREATE OR REPLACE FUNCTION public.luiza_image_access(p_message uuid) RETURNS jsonb LANGUAGE sql STABLE SECURITY INVOKER SET search_path='' AS $$
@@ -35,42 +35,7 @@ BEGIN
   VALUES(pn,pid,stamp,'history',direction,t.id) ON CONFLICT DO NOTHING;
   IF NOT FOUND THEN CONTINUE;END IF;
   INSERT INTO public.luiza_messages(thread_id,author_name,author_role,body,created_at,wa_provider_id,wa_origin,wa_image_id)
-  VALUES(t.id,CASE WHEN direction='inbound' THEN t.customer_name ELSE 'Empresa - histórico' END,CASE WHEN direction='inbound' THEN 'client' ELSE 'team' END,content,stamp,pid,'history',CASE WHEN item->>'image_id' ~ '^[0-9]{5,40}
-  UPDATE luiza_private.coexy_receipts SET message_id=mid WHERE phone_number_id=pn AND provider_message_id=pid;
-  UPDATE public.luiza_threads SET updated_at=greatest(updated_at,stamp),created_at=least(created_at,stamp) WHERE id=t.id;
-  PERFORM luiza_private.wa_apply_status(pn,pid);
-  n_history:=n_history+1;
- END LOOP;
- FOR item IN SELECT value FROM jsonb_array_elements(p_statuses) LOOP
-  pn:=item->>'phone_number_id';pid:=item->>'provider_message_id';st:=item->>'status';stamp:=(item->>'occurred_at')::timestamptz;
-  IF pn IS NULL OR pid IS NULL OR char_length(pid) NOT BETWEEN 1 AND 512 OR st IS NULL OR st NOT IN ('sent','delivered','read','failed') OR stamp IS NULL OR stamp>now()+interval '10 minutes' OR NOT EXISTS(SELECT 1 FROM public.luiza_coexy_channels c WHERE c.phone_number_id=pn AND c.enabled) THEN n_ignored:=n_ignored+1;CONTINUE;END IF;
-  INSERT INTO luiza_private.wa_delivery_status AS existing(phone_number_id,provider_message_id,status,occurred_at) VALUES(pn,pid,st,stamp)
-  ON CONFLICT(phone_number_id,provider_message_id) DO UPDATE SET status=excluded.status,occurred_at=excluded.occurred_at
-  WHERE (CASE excluded.status WHEN 'sent' THEN 1 WHEN 'failed' THEN 2 WHEN 'delivered' THEN 3 WHEN 'read' THEN 4 END) > (CASE existing.status WHEN 'sent' THEN 1 WHEN 'failed' THEN 2 WHEN 'delivered' THEN 3 WHEN 'read' THEN 4 END)
-    OR (excluded.status=existing.status AND excluded.occurred_at>existing.occurred_at);
-  PERFORM luiza_private.wa_apply_status(pn,pid);n_status:=n_status+1;
- END LOOP;
- FOR item IN SELECT value FROM jsonb_array_elements(p_events) LOOP
-  typ:=item->>'type';pn:=item->>'phone_number_id';waba:=item->>'waba_id';v_phone:=item->>'display_phone';key:=item->>'key';content:=left(trim(item->>'summary'),1500);
-  IF typ IS NULL OR typ NOT IN ('phone_number_name_update','account_update','account_alerts','history') OR key IS NULL OR char_length(key) NOT BETWEEN 1 AND 128 OR content IS NULL OR content='' THEN n_ignored:=n_ignored+1;CONTINUE;END IF;
-  FOR ch IN SELECT * FROM public.luiza_coexy_channels c WHERE c.enabled AND
-   (CASE WHEN pn IS NOT NULL THEN c.phone_number_id=pn AND (c.waba_id IS NULL OR c.waba_id=waba)
-    WHEN typ='phone_number_name_update' THEN c.waba_id=waba AND c.display_phone=v_phone
-    WHEN typ IN ('account_update','account_alerts') THEN c.waba_id=waba AND waba IS NOT NULL
-    ELSE false END)
-  LOOP
-   INSERT INTO public.luiza_coexy_events(tenant_id,channel_id,event_type,dedupe_key,summary,occurred_at)
-   VALUES(ch.tenant_id,ch.id,typ,key,content,coalesce((item->>'occurred_at')::timestamptz,now())) ON CONFLICT(channel_id,dedupe_key) DO NOTHING;
-   IF FOUND THEN
-    n_events:=n_events+1;
-    IF typ='phone_number_name_update' THEN UPDATE public.luiza_coexy_channels SET name_decision=left(item->>'decision',100),verified_name=CASE WHEN item->>'decision'='APPROVED' THEN left(item->>'name',150) ELSE verified_name END WHERE id=ch.id; END IF;
-    IF typ='history' THEN progress:=(item->>'progress')::integer;IF progress BETWEEN 0 AND 100 THEN UPDATE public.luiza_coexy_channels SET history_progress=greatest(coalesce(history_progress,0),progress),history_updated_at=now() WHERE id=ch.id;END IF;END IF;
-   END IF;
-  END LOOP;
- END LOOP;
- RETURN jsonb_build_object('history',n_history,'events',n_events,'statuses',n_status,'aux_ignored',n_ignored);
-END $function$
- THEN item->>'image_id' ELSE NULL END) RETURNING id INTO mid;
+  VALUES(t.id,CASE WHEN direction='inbound' THEN t.customer_name ELSE 'Empresa - histórico' END,CASE WHEN direction='inbound' THEN 'client' ELSE 'team' END,content,stamp,pid,'history',CASE WHEN item->>'image_id' ~ '^[0-9]{5,40}$' THEN item->>'image_id' ELSE NULL END) RETURNING id INTO mid;
   UPDATE luiza_private.coexy_receipts SET message_id=mid WHERE phone_number_id=pn AND provider_message_id=pid;
   UPDATE public.luiza_threads SET updated_at=greatest(updated_at,stamp),created_at=least(created_at,stamp) WHERE id=t.id;
   PERFORM luiza_private.wa_apply_status(pn,pid);
@@ -125,8 +90,15 @@ BEGIN
   IF provider_time IS NOT NULL AND (provider_time<now()-interval '7 days' OR provider_time>now()+interval '10 minutes') THEN ignored:=ignored+1; CONTINUE; END IF;
   INSERT INTO luiza_private.coexy_receipts(phone_number_id,provider_message_id,provider_at) VALUES(pn,pid,provider_time) ON CONFLICT DO NOTHING RETURNING provider_message_id INTO inserted;
   IF NOT FOUND THEN
-   -- A signed duplicate may enrich an existing placeholder; never recreate erased conversations.
-   IF item->>'image_id' ~ '^[0-9]{5,40}
+   IF item->>'image_id' ~ '^[0-9]{5,40}$' THEN
+    UPDATE public.luiza_messages m SET wa_image_id=item->>'image_id'
+    FROM luiza_private.coexy_receipts cr, public.luiza_threads tr
+    WHERE cr.phone_number_id=pn AND cr.provider_message_id=pid AND cr.message_id=m.id AND tr.id=m.thread_id
+      AND tr.tenant_id=ch.tenant_id AND tr.wa_phone_number_id=pn AND m.author_role='client'
+      AND m.wa_image_id IS NULL AND m.body LIKE '[Imagem]%';
+   END IF;
+   duplicates:=duplicates+1;CONTINUE;
+  END IF;
   PERFORM pg_advisory_xact_lock(hashtextextended(ch.tenant_id||':'||pn||':'||v_phone,0));
   SELECT * INTO t FROM public.luiza_threads WHERE tenant_id=ch.tenant_id AND channel='whatsapp' AND wa_phone_number_id=pn AND public.luiza_threads.phone=v_phone FOR UPDATE;
   IF NOT FOUND THEN
@@ -141,72 +113,7 @@ BEGIN
    WHERE id=t.id;
   END IF;
   INSERT INTO public.luiza_messages(thread_id,author_name,author_role,body,wa_image_id)
-  VALUES(t.id,customer,'client',content,CASE WHEN item->>'image_id' ~ '^[0-9]{5,40} RETURNING id INTO msg;
-  UPDATE luiza_private.coexy_receipts SET thread_id=t.id,message_id=msg WHERE phone_number_id=pn AND provider_message_id=pid;
-  UPDATE public.luiza_coexy_channels SET last_received_at=now() WHERE id=ch.id;
-  accepted:=accepted+1;
- END LOOP;
- RETURN jsonb_build_object('accepted',accepted,'duplicates',duplicates,'ignored',ignored);
-END $function$
- THEN
-    UPDATE public.luiza_messages m SET wa_image_id=item->>'image_id'
-    FROM luiza_private.coexy_receipts cr, public.luiza_threads tr
-    WHERE cr.phone_number_id=pn AND cr.provider_message_id=pid AND cr.message_id=m.id AND tr.id=m.thread_id
-      AND tr.tenant_id=ch.tenant_id AND tr.wa_phone_number_id=pn AND m.author_role='client'
-      AND m.wa_image_id IS NULL AND m.body LIKE '[Imagem]%';
-   END IF;
-   duplicates:=duplicates+1;CONTINUE;
-  END IF;
-  PERFORM pg_advisory_xact_lock(hashtextextended(ch.tenant_id||':'||pn||':'||v_phone,0));
-  SELECT * INTO t FROM public.luiza_threads WHERE tenant_id=ch.tenant_id AND channel='whatsapp' AND wa_phone_number_id=pn AND public.luiza_threads.phone=v_phone FOR UPDATE;
-  IF NOT FOUND THEN
-   INSERT INTO public.luiza_threads(tenant_id,customer_name,phone,subject,channel,wa_phone_number_id) VALUES(ch.tenant_id,customer,v_phone,'Atendimento WhatsApp','whatsapp',pn) RETURNING * INTO t;
-  ELSE
-   UPDATE public.luiza_threads SET customer_name=coalesce(nullif(customer,''),customer_name),updated_at=now(),
-    status=CASE WHEN status IN ('RESOLVED','CLOSED') THEN 'NEW' WHEN sector<>'ATENDIMENTO' AND assigned_to IS NULL THEN 'TRANSFERRED' ELSE 'OPEN' END,
-    sector=CASE WHEN status IN ('RESOLVED','CLOSED') THEN 'ATENDIMENTO' ELSE sector END,
-    assigned_to=CASE WHEN status IN ('RESOLVED','CLOSED') THEN NULL ELSE assigned_to END,
-    assigned_name=CASE WHEN status IN ('RESOLVED','CLOSED') THEN NULL ELSE assigned_name END,
-    ai_paused=CASE WHEN status IN ('RESOLVED','CLOSED') THEN false ELSE ai_paused END
-   WHERE id=t.id;
-  END IF;
-  INSERT INTO public.luiza_messages(thread_id,author_name,author_role,body) VALUES(t.id,customer,'client',content) RETURNING id INTO msg;
-  UPDATE luiza_private.coexy_receipts SET thread_id=t.id,message_id=msg WHERE phone_number_id=pn AND provider_message_id=pid;
-  UPDATE public.luiza_coexy_channels SET last_received_at=now() WHERE id=ch.id;
-  accepted:=accepted+1;
- END LOOP;
- RETURN jsonb_build_object('accepted',accepted,'duplicates',duplicates,'ignored',ignored);
-END $function$
- THEN item->>'image_id' ELSE NULL END) RETURNING id INTO msg;
-  UPDATE luiza_private.coexy_receipts SET thread_id=t.id,message_id=msg WHERE phone_number_id=pn AND provider_message_id=pid;
-  UPDATE public.luiza_coexy_channels SET last_received_at=now() WHERE id=ch.id;
-  accepted:=accepted+1;
- END LOOP;
- RETURN jsonb_build_object('accepted',accepted,'duplicates',duplicates,'ignored',ignored);
-END $function$
- THEN
-    UPDATE public.luiza_messages m SET wa_image_id=item->>'image_id'
-    FROM luiza_private.coexy_receipts cr, public.luiza_threads tr
-    WHERE cr.phone_number_id=pn AND cr.provider_message_id=pid AND cr.message_id=m.id AND tr.id=m.thread_id
-      AND tr.tenant_id=ch.tenant_id AND tr.wa_phone_number_id=pn AND m.author_role='client'
-      AND m.wa_image_id IS NULL AND m.body LIKE '[Imagem]%';
-   END IF;
-   duplicates:=duplicates+1;CONTINUE;
-  END IF;
-  PERFORM pg_advisory_xact_lock(hashtextextended(ch.tenant_id||':'||pn||':'||v_phone,0));
-  SELECT * INTO t FROM public.luiza_threads WHERE tenant_id=ch.tenant_id AND channel='whatsapp' AND wa_phone_number_id=pn AND public.luiza_threads.phone=v_phone FOR UPDATE;
-  IF NOT FOUND THEN
-   INSERT INTO public.luiza_threads(tenant_id,customer_name,phone,subject,channel,wa_phone_number_id) VALUES(ch.tenant_id,customer,v_phone,'Atendimento WhatsApp','whatsapp',pn) RETURNING * INTO t;
-  ELSE
-   UPDATE public.luiza_threads SET customer_name=coalesce(nullif(customer,''),customer_name),updated_at=now(),
-    status=CASE WHEN status IN ('RESOLVED','CLOSED') THEN 'NEW' WHEN sector<>'ATENDIMENTO' AND assigned_to IS NULL THEN 'TRANSFERRED' ELSE 'OPEN' END,
-    sector=CASE WHEN status IN ('RESOLVED','CLOSED') THEN 'ATENDIMENTO' ELSE sector END,
-    assigned_to=CASE WHEN status IN ('RESOLVED','CLOSED') THEN NULL ELSE assigned_to END,
-    assigned_name=CASE WHEN status IN ('RESOLVED','CLOSED') THEN NULL ELSE assigned_name END,
-    ai_paused=CASE WHEN status IN ('RESOLVED','CLOSED') THEN false ELSE ai_paused END
-   WHERE id=t.id;
-  END IF;
-  INSERT INTO public.luiza_messages(thread_id,author_name,author_role,body) VALUES(t.id,customer,'client',content) RETURNING id INTO msg;
+  VALUES(t.id,customer,'client',content,CASE WHEN item->>'image_id' ~ '^[0-9]{5,40}$' THEN item->>'image_id' ELSE NULL END) RETURNING id INTO msg;
   UPDATE luiza_private.coexy_receipts SET thread_id=t.id,message_id=msg WHERE phone_number_id=pn AND provider_message_id=pid;
   UPDATE public.luiza_coexy_channels SET last_received_at=now() WHERE id=ch.id;
   accepted:=accepted+1;
