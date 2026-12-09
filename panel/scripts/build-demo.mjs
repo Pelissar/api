@@ -9,14 +9,14 @@ const views=['dashboard','chat','history','crm','proposals'];
 let nav=section('let sidebarStatusAt=','// Image data is fetched');
 nav=nav.replace("for(const key of items){const b=btn","for(const key of items){if(!demoViews.includes(key))continue;const b=btn");
 assert.ok(nav.includes("if(!demoViews.includes(key))continue"),'Navigation guard not inserted');
-nav=nav.replace("if(ownerViews.has(v)&&!platformOwner)return;","if(!demoViews.includes(v)){note('Disponível no painel completo.');return;}");
+nav=nav.replace("function go(v,thread=null,forceNav=false){","function go(v,thread=null,forceNav=false){if(!demoViews.includes(v)){note('Disponível no painel completo.');return;}");
 assert.ok(nav.includes("if(!demoViews.includes(v))"),'View guard not inserted');
 const body=[
  "'use strict';\nconst demoViews="+JSON.stringify(views)+";\n",
  section('const $=','async function request('),
  fixture,nav,
  section('async function chat(p,history,revision){','async function catalog(p,kind)'),
- "\nme=demoIdentity;currentCompanyName='Empresa demonstrativa';assistantName='Assistente';assistantTitle='Atendimento';platformOwner=false;$('login').remove();$('shell').hidden=false;const start=new URLSearchParams(location.search).get('view');const route=demoViews.includes(start)?start:'dashboard';go(route,route==='chat'?'demo-t1':null,true);\n"
+ "\nme=demoIdentity;currentCompanyName='Empresa demonstrativa';assistantName='Assistente';assistantTitle='Atendimento';$('login').remove();$('shell').hidden=false;const start=new URLSearchParams(location.search).get('view');const route=demoViews.includes(start)?start:'dashboard';go(route,route==='chat'?'demo-t1':null,true);\n"
 ].join('\n');
 assert.ok(!/\bfetch\s*\(|\bXMLHttpRequest\b|\bWebSocket\b|\bEventSource\b|\.supabase\.co|sb_publishable_|\.netlify\/functions\//.test(body),'Network client leaked into isolated preview');
 assert.ok(!body.includes("token=d.access_token"),'Login code leaked');
