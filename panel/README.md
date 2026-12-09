@@ -13,3 +13,15 @@ O módulo anterior e seus dados foram preservados. Existe menu Histórico WhatsA
 
 ## Verificação
 npm run build verifica sintaxe de JS. Teste de browser, autenticação real, envio pelo portal e OpenAI devem ser executados após publicação. Não execute a API Prisma original sem reconciliar seu histórico; este painel não depende de Prisma.
+
+## Luiza 2.2 — operação supervisionada
+
+O layout foi reformulado. A equipe autorizada da mesma empresa acompanha as mensagens públicas, independentemente do setor. A fila inicial não permite respostas humanas. Após transferência, um atendente elegível do setor precisa assumir; a atribuição é exclusiva e verificada no banco sob bloqueio transacional. O administrador pode encaminhar conversas não atribuídas, liberar um responsável de modo auditado e assumir conversas encaminhadas. Notas internas continuam restritas; cada cliente só acessa os próprios atendimentos web.
+
+As configurações de saudação, estilo, desconhecimento, encaminhamento, horário e limite de resposta são salvas em luiza_preferences. O laboratório usa a OpenAI com informações reais do catálogo, sem enviar mensagens. Pode consumir créditos. O chat atualiza por consultas periódicas de cinco segundos, não por WebSocket.
+
+### WhatsApp
+
+O endpoint de entrada está em functions/webhook.mjs. Consulte docs/coexy-webhook.md. A migration database/luiza_ownership_coexy_inbox.sql deve ser aplicada uma única vez no banco dedicado (já aplicada no projeto Pelissar IA). A integração de entrada exige o contrato de assinatura real da Coexy e um phone_number_id habilitado. Até confirmar uma entrega real, não trate como conectado. O envio externo, automação WhatsApp, eco do aplicativo móvel, status de entrega e anexos completos ainda não estão implementados. A caixa de WhatsApp permite supervisão, transferência e notas internas do responsável, mas não simula mensagens enviadas. O diagnóstico MCP lista ferramentas e, quando disponíveis na página, suas especificações de integração para conferência do contrato oficial.
+
+Publicação: branch whatsapp/coexy-preflight, base panel, build npm run build. O build verifica sintaxe e executa testes locais do webhook. O ambiente publicado e as credenciais reais ainda precisam ser verificados.

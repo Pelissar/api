@@ -20,3 +20,6 @@ input,select,textarea{width:100%;min-width:0;background:var(--input);border:1px 
 @media(prefers-reduced-motion:reduce){*,*::before,*::after{scroll-behavior:auto!important;transition:none!important;animation:none!important}}
 
 .context-head{display:flex;justify-content:space-between;align-items:center;gap:8px}.context-head h2{margin:0;font-size:15px}.context-head .context-toggle{min-height:27px;padding:4px 8px}.top-actions button span{white-space:nowrap}@media(max-width:800px){.top-actions button span{display:none}}
+
+@media(min-width:801px){.icon-button.mobile-only{display:none}.menu-overlay{display:none!important}}
+@media(max-width:800px){.sidebar:not(.open){visibility:hidden}.sidebar.open{visibility:visible}.sidebar .icon-button.mobile-only{display:inline-flex}}
