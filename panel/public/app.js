@@ -84,7 +84,7 @@ async function refreshAiSidebar(force=false){
   const s=await rpc('luiza_worker_status',{p_thread:null});if(!me||me.user_id!==user)return;
   assistantName=s.assistant_name||'Luiza';assistantTitle=s.assistant_title||'Atendimento';
   clear(pane);pane.hidden=false;
-  const head=add(pane,'div',null,'ai-side-head');const img=add(head,'img');img.src='/brand.svg';img.alt='';
+  const head=add(pane,'div',null,'ai-side-head');const img=add(head,'img');img.src='/brand-v4.webp';img.alt='';
   const body=add(head,'div');add(body,'strong',assistantName+' · '+assistantTitle);add(body,'small',s.ai_enabled&&s.auto_whatsapp_enabled?'WhatsApp automático ativo':'Automação WhatsApp desativada');
   const status=add(pane,'div',workerLabels[s.worker_state]||'Processador: estado não confirmado','ai-worker-label');status.classList.toggle('problem',['not_configured','unavailable','error','unconfirmed','disabled'].includes(s.worker_state)||!s.worker_enabled);
   if(isAdmin()){const edit=btn(pane,'Configurar assistente',()=>go('luiza'),'ghost');edit.setAttribute('aria-label','Configurar automação')}
@@ -213,7 +213,7 @@ async function chat(p,history,revision){
   const sig=JSON.stringify(threads);if(sig!==listSignature){listSignature=sig;drawList()}void refreshMetrics()
   }finally{fetching=false}
  }
- function placeholder(){epoch++;selected=null;current=null;clear(middle);setDetails(false,false);const hero=add(middle,'div',null,'conversation-empty');const em=add(hero,'div',null,'empty-mark');const im=add(em,'img');im.src='/brand.svg';im.alt='EXE AI';add(hero,'h2','Central de atendimento');add(hero,'p',staff?'Selecione uma conversa para acompanhar as mensagens.':'Selecione um atendimento ou inicie uma nova conversa.');if(context){clear(context);add(context,'h2','Informações');empty(context,'Nenhuma conversa selecionada.')}root.classList.remove('thread-open','focus-chat');focusMode=false;const f=toolsBar?.querySelector('.focus-toggle');if(f){f.textContent='Ampliar conversa';f.setAttribute('aria-pressed','false')}}
+ function placeholder(){epoch++;selected=null;current=null;clear(middle);setDetails(false,false);const hero=add(middle,'div',null,'conversation-empty');const em=add(hero,'div',null,'empty-mark');const im=add(em,'img');im.src='/brand-v4.webp';im.alt='EXE AI';add(hero,'h2','Central de atendimento');add(hero,'p',staff?'Selecione uma conversa para acompanhar as mensagens.':'Selecione um atendimento ou inicie uma nova conversa.');if(context){clear(context);add(context,'h2','Informações');empty(context,'Nenhuma conversa selecionada.')}root.classList.remove('thread-open','focus-chat');focusMode=false;const f=toolsBar?.querySelector('.focus-toggle');if(f){f.textContent='Ampliar conversa';f.setAttribute('aria-pressed','false')}}
  async function openNew(){
   if(staff)return;selected=null;current=null;epoch++;clear(middle);root.classList.add('thread-open');const b=box(middle,'Novo atendimento','Descreva o que você precisa. O assistente ou a equipe dará continuidade.');const f=add(b,'form',null,'formgrid');const sub=field(f,'Assunto','text','',true),body=field(f,'Sua mensagem','textarea','',true);sub.required=body.required=true;sub.maxLength=200;body.maxLength=6000;const save=add(f,'button','Iniciar conversa','primary wide');save.type='submit';const out=add(f,'p','','statusline wide');f.onsubmit=async e=>{e.preventDefault();save.disabled=true;try{const id=await rpc('luiza_open_thread',{p_subject:sub.value,p_body:body.value});if(!id)throw Error('Atendimento não criado.');filterMode='all';await fetchList();await openThread(id);triggerAi(id)}catch(e){out.textContent=error(e)}finally{save.disabled=false}}
  }
@@ -268,7 +268,7 @@ async function chat(p,history,revision){
   const id=selected;if(!id||routeBusy)return;routeBusy=true;
   try{await rpc('luiza_route_thread',{p_thread:id,p_action:action,p_sector:sector});await fetchList();if(selected===id){signature='';await updateThread()}note('Atendimento atualizado.')}catch(e){note(error(e));signature='';await updateThread()}finally{routeBusy=false}
  }
- function showAiProgress(t,s){if(!aiProgress)return;clear(aiProgress);aiProgress.hidden=true;if(!staff||!s||t.channel!=='whatsapp'||closed(t)||t.assigned_to||!((t.sector==='ATENDIMENTO'&&!t.ai_paused)||waitingSector(t))||!s.ai_enabled||!s.auto_whatsapp_enabled)return;const state=s.job_state;if(state!=='QUEUED'&&state!=='RUNNING'&&state!=='FAILED')return;aiProgress.hidden=false;const avatar=add(aiProgress,'img');avatar.src='/brand.svg';avatar.alt='';const missing=s.worker_state==='not_configured';add(aiProgress,'span',state==='FAILED'?'Resposta não enviada. Verifique as integrações.':missing?assistantName+' · aguardando credenciais':state==='RUNNING'?assistantName+' · processando resposta':assistantName+' · resposta na fila');aiProgress.classList.toggle('processing',state==='RUNNING'&&!missing)}
+ function showAiProgress(t,s){if(!aiProgress)return;clear(aiProgress);aiProgress.hidden=true;if(!staff||!s||t.channel!=='whatsapp'||closed(t)||t.assigned_to||!((t.sector==='ATENDIMENTO'&&!t.ai_paused)||waitingSector(t))||!s.ai_enabled||!s.auto_whatsapp_enabled)return;const state=s.job_state;if(state!=='QUEUED'&&state!=='RUNNING'&&state!=='FAILED')return;aiProgress.hidden=false;const avatar=add(aiProgress,'img');avatar.src='/brand-v4.webp';avatar.alt='';const missing=s.worker_state==='not_configured';add(aiProgress,'span',state==='FAILED'?'Resposta não enviada. Verifique as integrações.':missing?assistantName+' · aguardando credenciais':state==='RUNNING'?assistantName+' · processando resposta':assistantName+' · resposta na fila');aiProgress.classList.toggle('processing',state==='RUNNING'&&!missing)}
  async function updateThread(older=false){
   const id=selected,serial=epoch;if(!id||!messagesPanel||rev!==revision||refreshing)return;refreshing=true;
   try{
@@ -474,7 +474,7 @@ async function prefs(p){
  const agent=field(identityGrid,'Nome do assistente','text',assistantName);agent.required=true;agent.maxLength=48;
  const title=field(identityGrid,'Cargo exibido nas mensagens','text',assistantTitle);title.required=true;title.maxLength=48;
  for(const input of [agent,title])input.pattern='[^*_~]+';
- const sample=add(identity,'div',null,'identity-preview');const sampleIcon=add(sample,'img');sampleIcon.src='/brand.svg';sampleIcon.alt='';const sampleBody=add(sample,'div');const sampleName=add(sampleBody,'strong',assistantName+' - '+assistantTitle);add(sampleBody,'small','Prévia da assinatura · WhatsApp e histórico');
+ const sample=add(identity,'div',null,'identity-preview');const sampleIcon=add(sample,'img');sampleIcon.src='/brand-v4.webp';sampleIcon.alt='';const sampleBody=add(sample,'div');const sampleName=add(sampleBody,'strong',assistantName+' - '+assistantTitle);add(sampleBody,'small','Prévia da assinatura · WhatsApp e histórico');
  function signaturePreview(){sampleName.textContent=(agent.value.trim()||'Nome')+' - '+(title.value.trim()||'Cargo')}
  agent.oninput=title.oninput=signaturePreview;
  const behavior=box(f,'Personalidade e comunicação','Defina como o assistente se apresenta, responde e utiliza o contexto.');

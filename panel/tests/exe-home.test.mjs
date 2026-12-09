@@ -18,3 +18,24 @@ test('product preview uses real compiled application without network access',()=
  const demo=fs.readFileSync('public/demo.html','utf8'),script=fs.readFileSync('public/demo-app.js','utf8');
  assert.match(home,/id="product-demo"/);assert.match(home,/sandbox="allow-scripts"/);assert.ok(!home.includes('exe-atendimento-photo.svg'));assert.ok(demo.includes("connect-src 'none'"));assert.ok(!script.includes('supabase.co'));assert.ok(!script.includes('sb_publishable_'));assert.match(script,/async function dashboard\(p\)/);assert.match(script,/async function proposalsPage\(p\)/);assert.ok(!script.includes('provision_company'));
 });
+
+
+test('the approved EXE AI brand is shared across home, access and panels',()=>{
+ for(const page of ['index.html','painel.html','gestao.html','primeiro-acesso.html','demo.html']){
+  const html=fs.readFileSync('public/'+page,'utf8');
+  assert.ok(html.includes('/brand-v4.webp'),page+' must use the approved logo');
+  assert.ok(html.includes('/exe-favicon-v4.png'),page+' must use the updated favicon');
+  assert.ok(html.includes('/exe-touch-v4.png'),page+' must use the updated touch icon');
+  assert.ok(!html.includes('/brand.svg')&&!html.includes('/exe-favicon-v3'),page+' must not reference legacy branding');
+ }
+ assert.ok(app.includes('/brand-v4.webp')&&!app.includes('/brand.svg'));
+ const logo=fs.readFileSync('public/brand-v4.webp');
+ assert.equal(logo.subarray(0,4).toString(),'RIFF');
+ assert.equal(logo.subarray(8,12).toString(),'WEBP');
+ for(const file of ['exe-favicon-v4.png','exe-touch-v4.png']){
+  const icon=fs.readFileSync('public/'+file);
+  assert.equal(icon.subarray(0,8).toString('hex'),'89504e470d0a1a0a');
+  const size=file.includes('touch')?180:32;
+  assert.equal(icon.readUInt32BE(16),size);assert.equal(icon.readUInt32BE(20),size);
+ }
+});
