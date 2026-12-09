@@ -336,22 +336,27 @@ async function customersPage(p){
 }
 
 async function proposalsPage(p){
- const [rows,customers]=await Promise.all([list('exe_proposals',{select:'id,thread_id,customer_profile_id,customer_name,title,scope,price,recurring_price,payment_terms,delivery_terms,status,created_at,updated_at',...scope(),order:'updated_at.desc',limit:'500'}),list('exe_customers',{select:customerColumns,...scope(),order:'display_name.asc',limit:'500'})]);
+ const [rows,customers,deliveryRows]=await Promise.all([list('exe_proposals',{select:'id,thread_id,customer_profile_id,customer_name,title,scope,price,recurring_price,payment_terms,delivery_terms,status,created_at,updated_at',...scope(),order:'updated_at.desc',limit:'500'}),list('exe_customers',{select:customerColumns,...scope(),order:'display_name.asc',limit:'500'}),rpc('exe_proposal_delivery_states',{}).catch(()=>null)]);
+ const deliveryStates=new Map((Array.isArray(deliveryRows)?deliveryRows:[]).map(x=>[x.id,x.state]));
+ const deliveryLabels={NOT_REQUESTED:'Não solicitado',MANUAL:'Envio manual necessário',WINDOW:'Aguardando janela WhatsApp',QUEUED:'Na fila de envio',RUNNING:'Processando envio',ACCEPTED:'Aceito pela API',DELIVERED:'Entregue',READ:'Lido',FAILED:'Envio não confirmado',CANCELLED:'Envio cancelado',OUTDATED:'Proposta alterada'};
+ const deliveryLabel=x=>deliveryLabels[deliveryStates.get(x.id)]||'Estado não confirmado';
  const findCustomer=id=>customers.find(c=>c.id===id);
  const labels={DRAFT:'Aguardando valores',PRICED:'Valores definidos',APPROVED:'Revisada'};
  const metrics=add(p,'div',null,'grid proposal-metrics');
  stat(metrics,'Propostas',rows.length,'proposals');stat(metrics,'Aguardando valores',rows.filter(x=>x.status==='DRAFT').length,'queue');stat(metrics,'Valores definidos / revisadas',rows.filter(x=>x.status!=='DRAFT').length,'done');
- const b=box(p,'Central de propostas','Os valores são definidos exclusivamente pela equipe. Nenhum orçamento é enviado automaticamente.');
+ const b=box(p,'Central de propostas','Ao salvar Valores definidos, o assistente envia a proposta pelo WhatsApp se a conversa estiver livre e vinculada ao cliente. A negociação e o fechamento são responsabilidade do Financeiro.');
  const search=add(b,'input');search.placeholder='Buscar cliente ou projeto';search.setAttribute('aria-label','Buscar proposta');
  const filter=select(b,'Situação',[['all','Todas'],...Object.entries(labels)],'all');
  const editor=add(p,'div',null,'proposal-editor');
  const grid=add(b,'div');
- function draw(){clear(grid);const query=search.value.toLowerCase().trim();table(grid,['Projeto / cliente','Situação','Valor único','Mensalidade','Atualização','Ações'],rows.filter(x=>(filter.value==='all'||x.status===filter.value)&&[x.title,x.customer_name,findCustomer(x.customer_profile_id)?customerLabel(findCustomer(x.customer_profile_id)):''].join(' ').toLowerCase().includes(query)),(tr,x)=>{
-  const c=cell(tr,x.title);add(c,'div',findCustomer(x.customer_profile_id)?customerLabel(findCustomer(x.customer_profile_id)):x.customer_name,'sub');badge(cell(tr,''),labels[x.status]||x.status,x.status==='DRAFT'?'warn':'neutral');cell(tr,x.price==null?'A definir':money(x.price));cell(tr,x.recurring_price==null?'—':money(x.recurring_price));cell(tr,dt(x.updated_at));const a=cell(tr,'');btn(a,'Revisar',()=>edit(x),'secondary');if(x.thread_id)btn(a,'Conversa',()=>go('chat',x.thread_id),'ghost');
+ function draw(){clear(grid);const query=search.value.toLowerCase().trim();table(grid,['Projeto / cliente','Situação','Envio WhatsApp','Valor único','Mensalidade','Atualização','Ações'],rows.filter(x=>(filter.value==='all'||x.status===filter.value)&&[x.title,x.customer_name,findCustomer(x.customer_profile_id)?customerLabel(findCustomer(x.customer_profile_id)):''].join(' ').toLowerCase().includes(query)),(tr,x)=>{
+  const c=cell(tr,x.title);add(c,'div',findCustomer(x.customer_profile_id)?customerLabel(findCustomer(x.customer_profile_id)):x.customer_name,'sub');badge(cell(tr,''),labels[x.status]||x.status,x.status==='DRAFT'?'warn':'neutral');const ds=deliveryStates.get(x.id);badge(cell(tr,''),deliveryLabel(x),['DELIVERED','READ'].includes(ds)?'':(['FAILED','CANCELLED','MANUAL','WINDOW','OUTDATED'].includes(ds)?'warn':'neutral'));cell(tr,x.price==null?'A definir':money(x.price));cell(tr,x.recurring_price==null?'—':money(x.recurring_price));cell(tr,dt(x.updated_at));const a=cell(tr,'');btn(a,'Revisar',()=>edit(x),'secondary');if(x.thread_id)btn(a,'Conversa',()=>go('chat',x.thread_id),'ghost');
  })}
  search.oninput=draw;filter.onchange=draw;draw();
- 
-  btn(b,'+ Nova proposta',()=>newDraft(),'primary');
+ const revision=rev;let deliveryBusy=false;
+ async function refreshDelivery(force=false){if(deliveryBusy||rev!==revision||view!=='proposals')return;deliveryBusy=true;try{const states=await rpc('exe_proposal_delivery_states',{});if(!Array.isArray(states)||rev!==revision)return;const previous=JSON.stringify([...deliveryStates]);deliveryStates.clear();for(const x of states)deliveryStates.set(x.id,x.state);if(force||previous!==JSON.stringify([...deliveryStates])){draw();const line=editor.querySelector('[data-proposal-delivery]');if(line){const x=rows.find(r=>r.id===line.dataset.proposalDelivery);if(x)line.textContent='Envio WhatsApp: '+deliveryLabel(x);}}}catch{}finally{deliveryBusy=false}}
+ if(rev===revision)chatRefresh=setInterval(()=>{if(!document.hidden)void refreshDelivery()},5000);
+ btn(b,'+ Nova proposta',()=>newDraft(),'primary');
   const linked=selected?rows.find(x=>x.thread_id===selected||x.id===selected):null;
   if(linked)edit(linked);
   else if(selected){
@@ -393,6 +398,8 @@ async function proposalsPage(p){
   const payment=field(f,'Condições de pagamento','textarea',x.payment_terms);payment.maxLength=2000;
   const delivery=field(f,'Prazo e condições de entrega','textarea',x.delivery_terms);delivery.maxLength=2000;
   const status=select(f,'Situação',Object.entries(labels),x.status);
+  const deliveryState=add(f,'p','Envio WhatsApp: '+deliveryLabel(x),'notice wide');deliveryState.dataset.proposalDelivery=x.id;
+  const autoHint=add(f,'p','','sub wide');function showAutoHint(){autoHint.textContent=status.value==='PRICED'&&x.status!=='PRICED'?'Ao salvar, a proposta será enviada ao cliente automaticamente se o atendimento estiver livre, com automação ativa e cadastro vinculado. Fora da janela de 24h, aguarda nova mensagem. Se alguém assumiu, o envio fica manual.':status.value==='PRICED'?'O envio automático é acionado pela mudança para Valores definidos. Para valores já enviados, confira o histórico antes de solicitar uma nova versão.':'';}status.onchange=showAutoHint;showAutoHint();
   const actions=add(f,'div',null,'actions wide');const save=add(actions,'button','Salvar proposta','primary');save.type='submit';
   btn(actions,'Fechar',()=>clear(editor),'ghost');
   if(x.price!==null&&x.status!=='DRAFT')btn(actions,'Copiar proposta salva',async()=>{try{await navigator.clipboard.writeText([x.title,...(findCustomer(x.customer_profile_id)?customerDetails(findCustomer(x.customer_profile_id)):['Cliente: '+x.customer_name]),'',x.scope,'','Valor do projeto: '+money(x.price),...(x.recurring_price!=null?['Mensalidade: '+money(x.recurring_price)]:[]),...(x.payment_terms?['Pagamento: '+x.payment_terms]:[]),...(x.delivery_terms?['Prazo e entrega: '+x.delivery_terms]:[])].join('\n'));note('Proposta copiada. Revise antes de enviar ao cliente.')}catch{note('Não foi possível copiar a proposta.')}},'secondary');
@@ -400,7 +407,7 @@ async function proposalsPage(p){
    const data={customer_profile_id:client.value||null,title:title.value.trim(),scope:content.value.trim(),price:price.value===''?null:Number(price.value),recurring_price:recurring.value===''?null:Number(recurring.value),payment_terms:payment.value.trim(),delivery_terms:delivery.value.trim(),status:status.value,updated_at:new Date().toISOString()};
    if(data.status!=='DRAFT'&&data.price===null)throw Error('Preencha o valor do projeto antes de avançar.');
     if(data.status==='APPROVED'){const c=findCustomer(data.customer_profile_id);if(!c||!c.reviewed||missingCustomer(c).length)throw Error('Revise e complete a ficha comercial antes de aprovar a proposta.');}
-   const saved=await write('exe_proposals','PATCH',{...scope(),id:'eq.'+x.id,updated_at:'eq.'+x.updated_at},data);Object.assign(x,saved);draw();edit(x);note('Proposta salva com sucesso.');
+   const saved=await write('exe_proposals','PATCH',{...scope(),id:'eq.'+x.id,updated_at:'eq.'+x.updated_at},data);Object.assign(x,saved);await refreshDelivery(true);draw();edit(x);note(data.status==='PRICED'?'Valores salvos. '+deliveryLabel(x)+'.':'Proposta salva com sucesso.');
   }catch(err){note(error(err))}finally{save.disabled=false}};
   editor.scrollIntoView({block:'start',behavior:'smooth'});
  }
