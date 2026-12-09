@@ -1,20 +1,15 @@
-# Painel Pelissar IA — Netlify
+# Luiza v2 — Central de atendimento
 
-Branch `whatsapp/coexy-preflight`. Configuração automática em `netlify.toml` na raiz. Base directory: panel; Build command: npm run build; Publish directory: public; Functions directory: functions. Não use o servidor NEXUS da raiz como site estático.
+Branch de publicação: whatsapp/coexy-preflight. Netlify: base panel, build npm run build, publish public, functions functions.
 
-Variáveis privadas (Functions / Production): COEXY_API_KEY e OPENAI_API_KEY. O painel inclui apenas a chave publicável do Supabase. Não use VITE_ nem publique secrets. O status indica presença de chave, não teste de autenticação externa.
+## Acessos e dados reais
+O banco dedicado já recebeu a migration em database/luiza_v2.sql. O administrador anteriormente autorizado foi migrado para luiza_accounts. O painel distingue admin, team e client por perfil ativo no banco. Para autorizar atendentes e clientes, crie contas individuais no Supabase Authentication, copie o UUID e use os menus Equipe e Clientes. Não compartilhe senhas. Não há cadastro público automático. Use autorização individual por setor. A equipe só enxerga a própria fila e o cliente só enxerga os próprios atendimentos; notas internas são restritas. Desative o acesso no menu quando necessário.
 
-Login: crie o usuário autorizado em Supabase Dashboard > Authentication > Users > Add user (não habilite cadastro público no painel). Copie o UUID do usuário e autorize-o no SQL Editor do projeto dedicado:
+## IA
+OPENAI_API_KEY (já cadastrada no Netlify) é necessária para sugestões. Para modo automático web, adicione SUPABASE_SERVICE_ROLE_KEY com a chave legada service_role do projeto dedicado em Functions/Production, marcada como secreta; não coloque no frontend ou em GitHub. A chave de serviço é utilizada no servidor somente após autenticação e verificação de acesso. OPENAI_MODEL é opcional (padrão gpt-4o-mini). Após redeploy, configure as preferências no menu Luiza IA. Respostas automáticas iniciam desativadas. Teste primeiro com conta de cliente autorizada; envio de resposta automática depende do cliente acionar a função depois de enviar mensagem. Falhas permanecem registradas no chat e podem exigir atendimento humano; ainda não há fila durável de reprocessamento. A IA limita a consulta aos registros recentes e relevantes; não promete consulta exaustiva. A interface usa polling de 7 segundos em vez de realtime.
 
-```sql
-INSERT INTO public.pelissar_panel_members (user_id, tenant_id)
-SELECT u.id, t.id FROM auth.users u CROSS JOIN public."Tenant" t
-WHERE u.id = 'UUID_DO_USUARIO'::uuid AND t.slug = 'default'
-ON CONFLICT DO NOTHING;
-```
+## WhatsApp
+O módulo anterior e seus dados foram preservados. Existe menu Histórico WhatsApp de leitura para admin. A versão nova ainda não recebe nem envia WhatsApp. COEXY_API_KEY cadastrada não significa conexão testada. A integração real depende do contrato de webhooks/assinatura/envio oficial, canal e testes reais. Ligações não são atendidas.
 
-Somente usuários autenticados com associação ao tenant padrão acessam os dados. Não existe administrador cadastrado inicialmente. O banco já recebeu tenant e configuração inicial com IA desativada/aprovação humana obrigatória. As políticas permitem ler conversas/mensagens/sugestões e alterar somente a preferência de IA; os segredos e outras tabelas permanecem sem acesso pelo navegador.
-
-O painel consulta o banco real, sem registros simulados. A implantação atual não inclui recebimento de mensagens, geração efetiva de sugestões ou envio via Coexy; não ative webhooks ainda. O histórico de migrations do Prisma continua pendente de reconciliação conforme docs/whatsapp-coexy.md antes de iniciar a API original. Não rodar seed com senha padrão.
-
-Build local: cd panel && npm run build. Teste de login/REST e deploy real devem ser feitos no ambiente publicado com usuário autorizado.
+## Verificação
+npm run build verifica sintaxe de JS. Teste de browser, autenticação real, envio pelo portal e OpenAI devem ser executados após publicação. Não execute a API Prisma original sem reconciliar seu histórico; este painel não depende de Prisma.
