@@ -20,3 +20,6 @@
 
 /* Commercial proposals */
 .proposal-editor{scroll-margin-top:20px}.proposal-scope{min-height:260px!important}.proposal-editor .actions{align-items:center}.proposal-metrics .metric-card{min-height:98px}
+
+/* EXE AI platform administration */
+.management-hero{display:flex;align-items:center;justify-content:space-between;gap:20px;min-height:126px;padding:22px 24px;background:var(--panel);border-left:3px solid var(--accent)}.management-hero h2{font-size:23px;margin:8px 0 6px}.management-hero p{max-width:650px;margin-bottom:0}.management-hero .actions{flex:none}.management-metrics{grid-template-columns:repeat(4,minmax(0,1fr))}.company-detail{margin-top:14px}.company-detail .toolbar{justify-content:space-between}.company-detail .toolbar input{max-width:340px}.company-detail td .sub,.management-hero p{overflow-wrap:anywhere}.company-detail .box:first-child{margin-top:0}@media(max-width:1050px){.management-metrics{grid-template-columns:repeat(2,minmax(0,1fr))}}@media(max-width:650px){.management-hero{flex-direction:column;align-items:flex-start;padding:17px;gap:12px}.management-hero h2{font-size:20px}.management-metrics{grid-template-columns:repeat(2,minmax(0,1fr))}.company-detail .toolbar input{max-width:none}}
