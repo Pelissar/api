@@ -74,7 +74,7 @@ async function dashboard(p){
  const hero=add(p,'section',null,'card hero');const a=add(hero,'div');add(a,'span','VISÃO OPERACIONAL','eyebrow');add(a,'h2','Bem-vindo, '+me.display_name.split(' ')[0]+'.');add(a,'p','Acompanhe a Luiza, organize a fila de atendimento e mantenha o contexto de cada cliente em uma única central.');btn(a,'Abrir caixa de entrada',()=>go('chat'),'primary');add(hero,'div',null,'hero-art').append(icon('luiza'));
  const [all,aiCount,queue,mine,done]=await Promise.all([
  count('luiza_threads',scope()),
- count('luiza_threads',{...scope(),sector:'eq.ATENDIMENTO',status:'not.in.(RESOLVED,CLOSED)'}),
+ count('luiza_threads',{...scope(),sector:'eq.ATENDIMENTO',ai_paused:'eq.false',assigned_to:'is.null',status:'not.in.(RESOLVED,CLOSED)'}),
  count('luiza_threads',{...scope(),...(isAdmin()?{}:{sector:'eq.'+me.sector}),status:'eq.TRANSFERRED',assigned_to:'is.null'}),
  count('luiza_threads',{...scope(),assigned_to:'eq.'+me.user_id,status:'not.in.(RESOLVED,CLOSED)'}),
  count('luiza_threads',{...scope(),status:'in.(RESOLVED,CLOSED)'})]);
