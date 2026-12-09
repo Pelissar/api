@@ -19,15 +19,16 @@ export async function runQueue({env=process.env,fetcher=fetch}={}){
  try{j=await rpc('luiza_wa_claim',{});if(!j)return {state:'empty'}}catch(e){say('unavailable',safeReason(e));return {state:'unavailable'}}
  const finish=(provider,error,retry)=>rpc('luiza_wa_finish',{p_id:j.id,p_lease:j.lease,p_provider_id:provider,p_error:error,p_retry:retry});
  try{
-  let body=j.body,handoff=j.handoff;
+  let body=j.body,handoff=j.handoff,proposal=null;
   if(j.kind==='ai'&&!body){
    const key=env.OPENAI_API_KEY?.trim();if(!key)throw Error('openai_key_missing');
-   const [prefs,hist,catalog,knowledge,threads]=await Promise.all([
+   const [prefs,hist,catalog,knowledge,threads,proposals]=await Promise.all([
     list('luiza_preferences',{select:'*',tenant_id:'eq.'+j.tenant_id,limit:'1'}),
     list('luiza_messages',{select:'id,author_role,author_name,body,created_at,wa_origin',thread_id:'eq.'+j.thread_id,internal:'eq.false',order:'created_at.desc,id.desc',limit:'24'}),
     list('luiza_catalog',{select:'kind,name,sku,category,description,details,price,stock,lead_time,sector',tenant_id:'eq.'+j.tenant_id,active:'eq.true',order:'updated_at.desc',limit:'500'}),
     list('luiza_knowledge',{select:'title,content',tenant_id:'eq.'+j.tenant_id,active:'eq.true',order:'updated_at.desc',limit:'200'}),
-    list('luiza_threads',{select:'sector,status,assigned_to,ai_paused',id:'eq.'+j.thread_id,tenant_id:'eq.'+j.tenant_id,limit:'1'})
+    list('luiza_threads',{select:'sector,status,assigned_to,ai_paused',id:'eq.'+j.thread_id,tenant_id:'eq.'+j.tenant_id,limit:'1'}),
+    list('exe_proposals',{select:'id,title,status',thread_id:'eq.'+j.thread_id,tenant_id:'eq.'+j.tenant_id,limit:'1'})
    ]);
    const t=threads[0];
    const waiting=t?.status==='TRANSFERRED'&&!t.assigned_to&&['FINANCEIRO','TECNICO','SUPORTE'].includes(t.sector);
@@ -35,10 +36,10 @@ export async function runQueue({env=process.env,fetcher=fetch}={}){
    if(!available||!prefs[0]?.ai_enabled||!prefs[0]?.auto_whatsapp_enabled||hist.find(m=>m.author_role==='client'&&m.wa_origin!=='history')?.id!==j.source_id){
     await rpc('luiza_wa_prepare',{p_id:j.id,p_lease:j.lease,p_body:null,p_handoff:null});return {state:'cancelled'};
    }
-   const answer=await generateReply({preferences:prefs[0],history:hist,catalog,knowledge,channel:'whatsapp',pendingSector:waiting?t.sector:null,key,model:env.OPENAI_MODEL||'gpt-4o-mini',fetcher});
-   body=answer.reply;handoff=answer.sector;
+   const answer=await generateReply({preferences:prefs[0],history:hist,catalog,knowledge,channel:'whatsapp',pendingSector:waiting?t.sector:null,proposalEnabled:true,existingProposal:proposals[0]||null,key,model:env.OPENAI_MODEL||'gpt-4o-mini',fetcher});
+   body=answer.reply;handoff=answer.sector;proposal=answer.proposal;
   }
-  const prepared=await rpc('luiza_wa_prepare',{p_id:j.id,p_lease:j.lease,p_body:body??null,p_handoff:handoff??null});
+  const prepared=proposal?await rpc('luiza_wa_prepare_proposal',{p_id:j.id,p_lease:j.lease,p_proposal:proposal}):await rpc('luiza_wa_prepare',{p_id:j.id,p_lease:j.lease,p_body:body??null,p_handoff:handoff??null});
   if(!prepared)return {state:'cancelled'};
   const matched=channels.filter(c=>c.phone_number_id===prepared.phone_number_id);
   if(matched.length!==1)throw Error('channel_unavailable');
