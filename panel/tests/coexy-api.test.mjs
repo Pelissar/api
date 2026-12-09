@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {readChannels,inspectCoexy,sendText,sendingEnabled} from '../server/coexy-api.mjs';
+import {readChannels,inspectCoexy,sendText,sendingEnabled,providerErrorReason,safeReason} from '../server/coexy-api.mjs';
 const pn='99999999999',job={id:'00000000-0000-4000-8000-000000000001',phone_number_id:pn,phone:'99999999999',kind:'human',body:'Resposta teste',author_sector:'SUPORTE',author_name:'Teste'},channel={phone_number_id:pn,status:'active',channel_token:'mock-private-channel-token'};
 const res=(value,code=200)=>new Response(JSON.stringify(value),{status:code});
 test('Management uses x-api-key and returns only scoped metadata',async()=>{const x=await inspectCoexy('mock-management-key',[{phone_number_id:pn,enabled:true}],async(url,opts)=>{assert.equal(url,'https://api.coexy.com.br/functions/v1/api/channels');assert.equal(opts.headers['x-api-key'],'mock-management-key');return res([channel])});assert.equal(x.state,'ok');assert.equal(x.channels[0].tokenAvailable,true);assert.equal(JSON.stringify(x).includes(channel.channel_token),false)});
@@ -34,4 +34,13 @@ test('custom tenant identity is used for automatic WhatsApp headers',async()=>{
   assert.equal(JSON.parse(opts.body).text.body,'*Clara - Comercial*\n\nResposta teste');
   return res({messages:[{id:'wamid.mock'}]});
  });
+});
+
+test('provider rejection keeps only safe numeric details',async()=>{
+ const reason=await providerErrorReason(res({error:{code:131030,error_subcode:42,message:'Private message, phone, credential'}},400));
+ assert.equal(reason,'provider_http_400_code_131030_subcode_42');
+ assert.equal(safeReason(Error(reason)),reason);
+ assert.equal(await providerErrorReason(res({error:'private details'},400)),'provider_http_400');
+ await assert.rejects(()=>sendText(channel,job,async()=>res({error:{code:131042}},400)),/provider_http_400_code_131042/);
+ assert.equal(await providerErrorReason(new Response('x'.repeat(20000),{status:400})),'provider_http_400');
 });

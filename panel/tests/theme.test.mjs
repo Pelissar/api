@@ -19,3 +19,10 @@ test('enterprise branding replaces legacy platform branding and exposes responsi
  for(const id of ['nav-compact','menu-open','menu-close','content','ai-side-status'])assert.match(html,new RegExp('id="'+id+'"'));
  const app=fs.readFileSync('public/app.js','utf8');assert.match(app,/assistant_name:agent\.value\.trim\(\)/);assert.match(app,/assistant_title:title\.value\.trim\(\)/);
 });
+
+test('EXE AI uses unique favicon paths and local mobile icon',()=>{
+ const html=fs.readFileSync('public/index.html','utf8');
+ for(const file of ['exe-favicon-v3.svg','exe-favicon-v3.png','exe-touch-v3.png','favicon.ico'])assert.ok(fs.existsSync('public/'+file));
+ assert.match(html,/rel="icon" type="image\/svg\+xml" sizes="any" href="\/exe-favicon-v3.svg"/);
+ assert.ok(!html.includes('rel="icon" href="/brand.svg"'));
+});

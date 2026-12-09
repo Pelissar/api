@@ -48,7 +48,7 @@ export async function runQueue({env=process.env,fetcher=fetch}={}){
   say('accepted',null);return {state:'accepted'};
  }catch(e){
   const reason=safeReason(e);
-  const retry=reason==='connection_error'||reason==='provider_confirmation_missing'||reason==='database_confirmation_missing'||/^provider_http_(429|5\d\d)$/.test(reason)||/^openai_http_(429|5\d\d)$/.test(reason)||/^database_http_5\d\d$/.test(reason);
+  const retry=reason==='connection_error'||reason==='provider_confirmation_missing'||reason==='database_confirmation_missing'||/^provider_http_(429|5\d\d)(?:_code_\d{1,9}(?:_subcode_\d{1,9})?)?$/.test(reason)||/^openai_http_(429|5\d\d)$/.test(reason)||/^database_http_5\d\d$/.test(reason);
   try{await finish(null,reason,retry)}catch{}
   say('unconfirmed',reason);return {state:'unconfirmed',reason};
  }

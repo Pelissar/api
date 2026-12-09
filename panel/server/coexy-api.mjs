@@ -13,7 +13,7 @@ export async function readChannels(key,fetcher=fetch){
 }
 export function safeReason(error){
  const s=String(error?.message||'');
- return /^(management_key_missing|management_http_\d{3}|management_invalid_response|channel_unavailable|channel_token_missing|invalid_destination|invalid_message|provider_http_\d{3}|provider_confirmation_missing|openai_http_\d{3}|openai_invalid_response|openai_key_missing|database_http_\d{3}|database_confirmation_missing)$/.test(s)?s:'connection_error';
+ return /^(management_key_missing|management_http_\d{3}|management_invalid_response|channel_unavailable|channel_token_missing|invalid_destination|invalid_message|provider_http_\d{3}(?:_code_\d{1,9}(?:_subcode_\d{1,9})?)?|provider_confirmation_missing|openai_http_\d{3}|openai_invalid_response|openai_key_missing|database_http_\d{3}|database_confirmation_missing)$/.test(s)?s:'connection_error';
 }
 export async function inspectCoexy(key,authorized,fetcher=fetch){
  try{
@@ -23,6 +23,24 @@ export async function inspectCoexy(key,authorized,fetcher=fetch){
   return {state:good?'ok':'error',detail:'Management API autenticada; '+good+' canal(is) habilitado(s), ativo(s) e com token disponível.',channels:details};
  }catch(e){return {state:'error',detail:'Management API: '+safeReason(e)}}
 }
+// Persist only bounded, numeric provider error codes; never raw payloads or credentials.
+export async function providerErrorReason(response){
+ const fallback='provider_http_'+response.status;
+ let reader;
+ try{
+  if(!response.body||typeof response.body.getReader!=='function')return fallback;
+  reader=response.body.getReader();
+  const chunks=[];let bytes=0;
+  while(true){const x=await reader.read();if(x.done)break;bytes+=x.value.byteLength;if(bytes>16384){await reader.cancel();return fallback}chunks.push(x.value)}
+  const joined=new Uint8Array(bytes);let offset=0;for(const chunk of chunks){joined.set(chunk,offset);offset+=chunk.byteLength}
+  const data=JSON.parse(new TextDecoder().decode(joined));
+  const candidates=[data?.error,data?.details?.error,data?.meta_error?.error,data?.meta_error,data?.details,data];
+  const numeric=v=>typeof v==='number'&&Number.isSafeInteger(v)&&v>=0&&v<=999999999?String(v):typeof v==='string'&&/^\d{1,9}$/.test(v)?v:null;
+  for(const item of candidates){if(!item||typeof item!=='object'||Array.isArray(item))continue;const code=numeric(item.code),sub=numeric(item.error_subcode);if(code!==null)return fallback+'_code_'+code+(sub!==null?'_subcode_'+sub:'')}
+  return fallback;
+ }catch{return fallback}finally{try{reader?.releaseLock()}catch{}}
+}
+
 export async function sendText(channel,job,fetcher=fetch){
  if(!channel||channel.status!=='active'||channel.phone_number_id!==job.phone_number_id)throw Error('channel_unavailable');
  const token=typeof channel.channel_token==='string'?channel.channel_token.trim():'';
@@ -34,7 +52,7 @@ export async function sendText(channel,job,fetcher=fetch){
  const text=job.kind==='human'?'*'+(author==='Lucas - CEO'?author:(names[job.author_sector]||'ATENDIMENTO')+' — '+author)+'*\n\n'+job.body:job.kind==='ai'?'*'+(author&&author!=='Luiza'?author:'Luiza - Atendimento')+'*\n\n'+job.body:job.body;
  if(typeof text!=='string'||!text.trim()||text.length>4096)throw Error('invalid_message');
  const r=await fetcher(BASE+'/meta-proxy/'+job.phone_number_id+'/messages',{method:'POST',headers:{Authorization:'Bearer '+token,'Content-Type':'application/json'},redirect:'error',body:JSON.stringify({messaging_product:'whatsapp',recipient_type:'individual',to:job.phone,type:'text',text:{body:text,preview_url:false},idempotency_key:'luiza-'+job.id}),signal:AbortSignal.timeout(10000)});
- if(!r.ok){await r.body?.cancel();throw Error('provider_http_'+r.status)}
+ if(!r.ok)throw Error(await providerErrorReason(r));
  const x=await r.json();
  const id=x?.messages?.[0]?.id;
  if(typeof id!=='string'||!id||id.length>512||/[\x00-\x1f\x7f]/.test(id))throw Error('provider_confirmation_missing');
