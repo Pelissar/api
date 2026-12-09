@@ -1,0 +1,12 @@
+{
+  "name": "pelissar-ia-panel",
+  "version": "1.0.0",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "build": "node --check public/app.js && node --check functions/status.mjs"
+  },
+  "engines": {
+    "node": ">=20"
+  }
+}
