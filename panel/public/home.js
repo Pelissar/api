@@ -22,3 +22,12 @@ function render(plans){
 }
 async function load(){try{const query=new URLSearchParams({select:'name,summary,monthly_price,monthly_replies,features,featured',active:'eq.true',order:'display_order.asc,name.asc'});const res=await fetch(url+'/rest/v1/exe_plans?'+query,{headers:{apikey:key,Accept:'application/json'},cache:'no-store',signal:AbortSignal.timeout(9000)});if(!res.ok)throw Error('catalog_unavailable');render(await res.json())}catch{message('Consulte os planos com nossa equipe','Não foi possível carregar o catálogo neste momento.');}}
 load();
+
+/* Real product exploration. No production customer data enters this frame. */
+const demoFrame=document.getElementById('product-demo'),tabs=[...document.querySelectorAll('[data-demo-view]')];
+const demoViews=new Set(['dashboard','chat','crm','proposals']);
+if(demoFrame){let active='dashboard';for(const tab of tabs){tab.addEventListener('click',()=>{const view=tab.dataset.demoView;if(!demoViews.has(view)||view===active)return;active=view;for(const x of tabs){const yes=x===tab;x.classList.toggle('active',yes);x.setAttribute('aria-pressed',String(yes))}demoFrame.parentElement.classList.add('switching');demoFrame.src='/demo.html?view='+view;})}demoFrame.addEventListener('load',()=>demoFrame.parentElement.classList.remove('switching'));}
+const motion=document.getElementById('motion-toggle'),motionMedia=matchMedia('(prefers-reduced-motion: reduce)');
+let paused=motionMedia.matches;function syncMotion(){document.documentElement.classList.toggle('motion-paused',paused);if(motion){motion.setAttribute('aria-pressed',String(paused));motion.textContent=paused?'Ativar animações':'Pausar animações'}}
+syncMotion();motion?.addEventListener('click',()=>{paused=!paused;syncMotion()});
+if(!motionMedia.matches&&'IntersectionObserver' in window){const sections=document.querySelectorAll('.reveal-section');const observer=new IntersectionObserver(entries=>{for(const entry of entries){if(entry.isIntersecting){entry.target.classList.add('is-visible');observer.unobserve(entry.target)}}},{threshold:.08});for(const section of sections)observer.observe(section);document.documentElement.classList.add('motion-ready');}
