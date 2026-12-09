@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {createHmac} from 'node:crypto';
-import {handleWebhook,parseMeta,verifySignature,webhookConfiguration} from '../server/coexy-webhook.mjs';
+import {handleWebhook,parseMeta,parseAux,verifySignature,webhookConfiguration} from '../server/coexy-webhook.mjs';
 const env={COEXY_WEBHOOK_SECRET:'test-only-secret-123456789',COEXY_WEBHOOK_SIGNATURE_HEADER:'x-test-signature',COEXY_WEBHOOK_SIGNATURE_FORMAT:'sha256-prefix',SUPABASE_SERVICE_ROLE_KEY:'mock-server-key'};
 const payload={object:'whatsapp_business_account',entry:[{changes:[{field:'messages',value:{metadata:{phone_number_id:'999999999999'},contacts:[{wa_id:'99999999999',profile:{name:'Contato teste'}}],messages:[{from:'99999999999',id:'test-message-id',type:'text',text:{body:'Teste'},timestamp:String(Math.floor(Date.now()/1000))}]}}]}]};
 const signed=(body)=>'sha256='+createHmac('sha256',env.COEXY_WEBHOOK_SECRET).update(body).digest('hex');
@@ -28,4 +28,15 @@ test('hex-or-prefix remains explicit and does not relax configured strict modes'
  assert.equal(verifySignature(raw,sig,secret,'hex'),false);
  assert.equal(verifySignature(raw,sig.slice(7),secret,'sha256-prefix'),false);
  assert.equal(verifySignature(raw,sig,secret,''),false);
+});
+
+test('historical inbound and outbound isolated from live processing',()=>{
+ const p={object:'whatsapp_business_account',entry:[{id:'999999999999',changes:[{field:'history',value:{metadata:{phone_number_id:'999999999998',display_phone_number:'15550001111'},history:[{metadata:{phase:1,progress:100,chunk_order:2},threads:[{id:'5511999999999',messages:[{id:'wamid.a',from:'5511999999999',timestamp:'1749600000',type:'text',text:{body:'Cliente'}},{id:'wamid.b',from:'15550001111',to:'5511999999999',timestamp:'1749600000',type:'text',text:{body:'Empresa'},history_context:{status:'read'}}]}]}]}}]}]};
+ assert.equal(parseMeta(p).items.length,0);
+ const x=parseAux(p);assert.deepEqual(x.history.map(m=>m.direction),['inbound','outbound']);assert.equal(x.events[0].progress,100);assert.equal(x.statuses[0].status,'read');
+});
+test('signed account alerts and name updates are persisted without enqueue',async()=>{
+ const p={object:'whatsapp_business_account',entry:[{id:'999999999999',changes:[{field:'account_alerts',value:{alert_type:'TEST',alert_description:'Test alert'}},{field:'phone_number_name_update',value:{display_phone_number:'15550001111',decision:'APPROVED',requested_verified_name:'Teste'}},{field:'account_update',value:{event:'VERIFIED_ACCOUNT'}}]}]};
+ const r=await handleWebhook(req(p),{env,fetcher:async(url,opts)=>{assert.match(url,/rpc\/luiza_coexy_aux$/);const x=JSON.parse(opts.body);assert.equal(x.p_events.length,3);assert.equal(x.p_history.length,0);return new Response(JSON.stringify({history:0,events:3,statuses:0,aux_ignored:0}),{status:200})}});
+ assert.equal(r.status,200);assert.equal((await r.json()).events,3);
 });

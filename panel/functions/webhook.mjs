@@ -2,7 +2,7 @@ import {handleWebhook} from '../server/coexy-webhook.mjs';
 import {drainQueue} from '../server/wa-worker.mjs';
 import {sendingEnabled} from '../server/coexy-api.mjs';
 
-const reasons = new Set(['method_not_allowed','webhook_not_configured','unsupported_media_type','invalid_body','invalid_signature','invalid_meta_payload','database_unavailable','database_confirmation_missing','channel_not_enabled_or_stale_message']);
+const reasons = new Set(['method_not_allowed','webhook_not_configured','unsupported_media_type','invalid_body','invalid_signature','invalid_meta_payload','database_unavailable','database_confirmation_missing','channel_not_enabled_or_stale_message','history_batch_too_large']);
 const count = (value) => Number.isSafeInteger(value) && value >= 0 ? value : null;
 
 export default async function handler(req,context) {
@@ -19,7 +19,11 @@ export default async function handler(req,context) {
         received: count(result.received),
         accepted: count(result.accepted),
         duplicates: count(result.duplicates),
-        ignored: count(result.ignored)
+        ignored: count(result.ignored),
+        history: count(result.history),
+        events: count(result.events),
+        statuses: count(result.statuses),
+        aux_ignored: count(result.aux_ignored)
       };
       console.info(JSON.stringify(record));
       if(response.ok&&record.received>0&&sendingEnabled()&&typeof context?.waitUntil==='function')context.waitUntil(new Promise(resolve=>setTimeout(resolve,2300)).then(()=>drainQueue()).catch(()=>{}));
