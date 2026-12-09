@@ -226,7 +226,7 @@ async function integrations(p){const b=box(p,'Integrações','Chaves privadas pe
  info(a,'Configuração do servidor',hook?.ready?'Completa; teste real pendente':'Pendente',hook?.ready?'neutral':'warn');
  const link=field(a,'URL do webhook','text','https://pelissaria.netlify.app/.netlify/functions/webhook');link.readOnly=true;
  btn(a,'Copiar URL',async()=>{try{await navigator.clipboard.writeText(link.value);note('URL copiada.')}catch{link.select();note('Copie a URL selecionada.')}},'secondary');
- add(a,'p','Variáveis no Netlify: COEXY_WEBHOOK_SECRET, COEXY_WEBHOOK_SIGNATURE_HEADER e COEXY_WEBHOOK_SIGNATURE_FORMAT. Confirme os valores e o algoritmo na documentação oficial antes de ativar o webhook. Não cole chaves aqui.','notice');
+ add(a,'p','No Netlify (Functions / Production): COEXY_WEBHOOK_SECRET = segredo HMAC da Coexy; COEXY_WEBHOOK_SIGNATURE_HEADER = x-coexy-signature; COEXY_WEBHOOK_SIGNATURE_FORMAT = hex-or-prefix. Confirme o cálculo HMAC-SHA256 do corpo bruto com uma entrega real controlada. Nunca cole chaves no painel.','notice');
  const channels=box(p,'Números autorizados','Vincule o identificador numérico phone_number_id da Meta ao canal. O identificador não é o número de telefone nem o ID interno da Coexy.');
  const rows=await list('luiza_coexy_channels',{select:'id,label,phone_number_id,enabled,last_received_at',...scope(),order:'created_at.asc'});const editArea=add(p,'div');
  btn(channels,'Adicionar número',()=>edit(null),'primary');

@@ -13,3 +13,19 @@ test('invalid signature never invokes database',async()=>{let calls=0;const r=aw
 test('valid signature stores normalized messages',async()=>{const r=await handleWebhook(req(payload),{env,fetcher:async(url,opts)=>{assert.match(url,/rpc\/luiza_coexy_ingest$/);assert.equal(JSON.parse(opts.body).p_items[0].provider_message_id,'test-message-id');return new Response(JSON.stringify({accepted:1,duplicates:0,ignored:0}),{status:200})}});assert.equal(r.status,200);assert.equal((await r.json()).accepted,1)});
 test('unknown channels not confirmed as accepted',async()=>{const r=await handleWebhook(req(payload),{env,fetcher:async()=>new Response(JSON.stringify({accepted:0,duplicates:0,ignored:1}),{status:200})});assert.equal(r.status,409)});
 test('duplicate is acknowledged without new message',async()=>{const r=await handleWebhook(req(payload),{env,fetcher:async()=>new Response(JSON.stringify({accepted:0,duplicates:1,ignored:0}),{status:200})});assert.equal(r.status,200);assert.equal((await r.json()).duplicates,1)});
+
+test('hex-or-prefix verifies both encodings, rejects malformed or altered signatures',()=>{
+ const raw=Buffer.from(JSON.stringify(payload)),secret=env.COEXY_WEBHOOK_SECRET,signature=signed(raw);
+ assert.equal(webhookConfiguration({...env,COEXY_WEBHOOK_SIGNATURE_FORMAT:'hex-or-prefix'}).ready,true);
+ assert.equal(verifySignature(raw,signature,secret,'hex-or-prefix'),true);
+ assert.equal(verifySignature(raw,signature.slice(7),secret,'hex-or-prefix'),true);
+ for(const invalid of ['sha1='+signature.slice(7),'sha256='+signature,'sha256='+'0'.repeat(64),signature+', '+signature,''])assert.equal(verifySignature(raw,invalid,secret,'hex-or-prefix'),false);
+ assert.equal(verifySignature(Buffer.concat([raw,Buffer.from(' ')]),signature,secret,'hex-or-prefix'),false);
+ assert.equal(verifySignature(raw,signature,'another-test-secret','hex-or-prefix'),false);
+});
+test('hex-or-prefix remains explicit and does not relax configured strict modes',()=>{
+ const raw=Buffer.from(JSON.stringify(payload)),sig=signed(raw),secret=env.COEXY_WEBHOOK_SECRET;
+ assert.equal(verifySignature(raw,sig,secret,'hex'),false);
+ assert.equal(verifySignature(raw,sig.slice(7),secret,'sha256-prefix'),false);
+ assert.equal(verifySignature(raw,sig,secret,''),false);
+});

@@ -6,7 +6,7 @@ function config(env){
  const header=(env.COEXY_WEBHOOK_SIGNATURE_HEADER||'').trim().toLowerCase();
  const format=(env.COEXY_WEBHOOK_SIGNATURE_FORMAT||'').trim();
  const service=(env.SUPABASE_SERVICE_ROLE_KEY||'').trim();
- const secretConfigured=secret.length>=16,headerConfigured=/^[a-z0-9-]{1,100}$/.test(header),formatConfigured=['hex','sha256-prefix'].includes(format);
+ const secretConfigured=secret.length>=16,headerConfigured=/^[a-z0-9-]{1,100}$/.test(header),formatConfigured=['hex','sha256-prefix','hex-or-prefix'].includes(format);
  return {secret,header,format,service,secretConfigured,headerConfigured,formatConfigured,ready:secretConfigured&&headerConfigured&&formatConfigured&&Boolean(service)};
 }
 export function webhookConfiguration(env=process.env){const c=config(env);return {secretConfigured:c.secretConfigured,headerConfigured:c.headerConfigured,formatConfigured:c.formatConfigured,ready:c.ready};}
@@ -14,6 +14,7 @@ export function verifySignature(raw,signature,secret,format){
  if(typeof signature!=='string'||!secret)return false;
  let value=signature.trim();
  if(format==='sha256-prefix'){if(!value.startsWith('sha256='))return false;value=value.slice(7)}
+ else if(format==='hex-or-prefix'){if(value.startsWith('sha256='))value=value.slice(7)}
  else if(format!=='hex')return false;
  if(!/^[0-9a-fA-F]{64}$/.test(value))return false;
  return timingSafeEqual(createHmac('sha256',secret).update(raw).digest(),Buffer.from(value,'hex'));
