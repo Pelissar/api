@@ -1,2 +1,31 @@
 import {handleWebhook} from '../server/coexy-webhook.mjs';
-export default async function handler(req){return handleWebhook(req)}
+
+const reasons = new Set(['method_not_allowed','webhook_not_configured','unsupported_media_type','invalid_body','invalid_signature','invalid_meta_payload','database_unavailable','database_confirmation_missing','channel_not_enabled_or_stale_message']);
+const count = (value) => Number.isSafeInteger(value) && value >= 0 ? value : null;
+
+export default async function handler(req) {
+  try {
+    const response = await handleWebhook(req);
+    // Diagnostic metadata only; never log headers, secrets, phone IDs or message bodies.
+    try {
+      const result = await response.clone().json();
+      const record = {
+        component: 'coexy-webhook',
+        method: req.method === 'POST' ? 'POST' : 'other',
+        status: response.status,
+        reason: reasons.has(result.error) ? result.error : result.error ? 'other_error' : 'processed',
+        received: count(result.received),
+        accepted: count(result.accepted),
+        duplicates: count(result.duplicates),
+        ignored: count(result.ignored)
+      };
+      console.info(JSON.stringify(record));
+    } catch {
+      console.info(JSON.stringify({component:'coexy-webhook',status:response.status,reason:'response_summary_unavailable'}));
+    }
+    return response;
+  } catch {
+    console.error(JSON.stringify({component:'coexy-webhook',status:500,reason:'unexpected_error'}));
+    return new Response(JSON.stringify({error:'unexpected_error'}),{status:500,headers:{'Content-Type':'application/json','Cache-Control':'no-store'}});
+  }
+}
