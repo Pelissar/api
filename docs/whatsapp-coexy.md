@@ -2,7 +2,25 @@
 
 O módulo existente em `src/modules/whatsapp` usa PostgreSQL/Prisma, OpenAI e Meta Cloud API direta. O Coexy será um provedor de WhatsApp, não um banco de dados nem o motor de IA. Esta etapa não troca o provedor nem ativa disparos automáticos.
 
-## 1. Identificar o banco correto
+## Atualização — banco Pelissar IA provisionado em 09/12/2026
+
+O projeto dedicado foi criado na organização Pelissar Software (São Paulo). As cinco migrations originais abaixo, do commit `f52ffd85c6cb1616f129073662720664d220f6f5`, foram aplicadas via Supabase em uma única migration administrativa. As 22 tabelas foram verificadas, todas com RLS ativo e privilégios diretos revogados de anon, authenticated e service_role. O banco ainda não tem usuários administrativos, tenants ou mensagens. As credenciais não estão neste repositório.
+
+**Importante:** a tabela `_prisma_migrations` ainda não existe porque a execução ocorreu pelo Supabase, não pelo Prisma. Antes de iniciar a API (o entrypoint executa migrate deploy por padrão), configure DATABASE_URL e DIRECT_URL no ambiente privado e confirme que ambas apontam exclusivamente para o novo projeto. Compare o schema com as migrations originais; então registre as migrations já aplicadas pelo mecanismo oficial do Prisma, uma única vez, em ordem:
+
+```bash
+npx prisma migrate resolve --applied 202603200001_init
+npx prisma migrate resolve --applied 202603270001_desktop_sync
+npx prisma migrate resolve --applied 202603270002_portal_support_editions
+npx prisma migrate resolve --applied 202604282050_employee_desktop_sync
+npx prisma migrate resolve --applied 202604290930_whatsapp_atendimento
+npx prisma migrate status
+npm run prisma:deploy
+```
+
+Não execute migrate deploy ou seed antes de confirmar a conexão correta e reconciliar o histórico. O usuário PostgreSQL do backend precisa de acesso às tabelas; as chaves públicas da Data API não devem acessar essas tabelas. Defina credenciais fortes e únicas do administrador antes de criar o usuário inicial. Não reutilize a senha padrão do código.
+
+## 1. Identificar o banco correto (para outras instalações)
 
 Use o PostgreSQL original do NEXUS ou um projeto dedicado (não reutilize bancos de outros produtos). Se for um Supabase novo, crie-o na organização escolhida, em região próxima, com senha forte; obtenha as strings do painel Connect. Configure conexão de sessão para o backend persistente e a URL direta apropriada para migrations. Nunca publique essas strings.
 
