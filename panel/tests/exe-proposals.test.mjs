@@ -1,5 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
+import fs from 'node:fs';
 import {generateReply} from '../server/luiza-engine.mjs';
 const common={preferences:{company_name:'Teste',max_reply_chars:850},history:[{author_role:'client',body:'Somente'},{author_role:'ai',body:'Gostaria de incluir mais detalhes?'},{author_role:'client',body:'Quero uma página com WhatsApp e Instagram'}],catalog:[],knowledge:[],channel:'whatsapp',key:'mock',model:'mock'};
 test('proposal is structured and ignores AI-generated prices',async()=>{
@@ -22,4 +23,17 @@ test('a yes response to a new question is not swallowed by quote acknowledgement
  let called=false;
  const r=await generateReply({...common,history:[{author_role:'client',body:'Sim'}],proposalEnabled:true,existingProposal:{id:'test',status:'DRAFT'},fetcher:async()=>{called=true;return Response.json({choices:[{message:{content:'{"reply":"Entendi.","sector":null,"proposal":null}'}}]})}});
  assert.equal(called,true);assert.equal(r.reply,'Entendi.');
+});
+
+test('queue preparation SQL avoids record/alias ambiguity for all delivery types',()=>{
+ const sql=fs.readFileSync(new URL('../database/exe_proposal_auto_delivery.sql',import.meta.url),'utf8');
+ const start=sql.indexOf('CREATE OR REPLACE FUNCTION luiza_private.wa_prepare(');
+ const end=sql.indexOf('CREATE OR REPLACE FUNCTION luiza_private.wa_finish(',start);
+ assert.ok(start>=0&&end>start);
+ const prepare=sql.slice(start,end);
+ assert.match(prepare,/public\.luiza_coexy_channels ch WHERE ch\.tenant_id=t\.tenant_id AND ch\.phone_number_id=t\.wa_phone_number_id AND ch\.enabled/);
+ assert.match(prepare,/public\.luiza_preferences pref WHERE pref\.tenant_id=t\.tenant_id AND pref\.ai_enabled AND pref\.auto_whatsapp_enabled/);
+ assert.doesNotMatch(prepare,/public\.luiza_coexy_channels c WHERE|public\.luiza_preferences p WHERE/);
+ assert.match(prepare,/t\.assigned_to=j\.author_id/);
+ assert.match(prepare,/latest=j\.source_id/);
 });

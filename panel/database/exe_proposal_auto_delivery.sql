@@ -122,11 +122,11 @@ BEGIN
  SELECT * INTO j FROM luiza_private.wa_outbox WHERE id=p_id AND state='RUNNING' AND lease=p_lease AND lease_until>now() FOR UPDATE;
  IF NOT FOUND THEN RETURN NULL;END IF;
  valid:=t.channel='whatsapp' AND t.status NOT IN ('RESOLVED','CLOSED') AND luiza_private.wa_window(t.id)
- AND EXISTS(SELECT 1 FROM public.luiza_coexy_channels c WHERE c.tenant_id=t.tenant_id AND c.phone_number_id=t.wa_phone_number_id AND c.enabled);
+ AND EXISTS(SELECT 1 FROM public.luiza_coexy_channels ch WHERE ch.tenant_id=t.tenant_id AND ch.phone_number_id=t.wa_phone_number_id AND ch.enabled);
  IF j.kind='ai' THEN
   SELECT id INTO latest FROM public.luiza_messages WHERE thread_id=t.id AND NOT internal AND author_role='client' AND coalesce(wa_origin,'live')<>'history' ORDER BY created_at DESC,id DESC LIMIT 1;
   valid:=valid AND ((t.sector='ATENDIMENTO' AND NOT t.ai_paused) OR (t.sector IN ('FINANCEIRO','TECNICO','SUPORTE') AND t.status='TRANSFERRED')) AND t.assigned_to IS NULL AND latest=j.source_id
-   AND EXISTS(SELECT 1 FROM public.luiza_preferences p WHERE p.tenant_id=t.tenant_id AND p.ai_enabled AND p.auto_whatsapp_enabled);
+   AND EXISTS(SELECT 1 FROM public.luiza_preferences pref WHERE pref.tenant_id=t.tenant_id AND pref.ai_enabled AND pref.auto_whatsapp_enabled);
   content:=coalesce(j.body,trim(p_body));h:=CASE WHEN j.body IS NOT NULL THEN j.handoff ELSE p_handoff END;name:=CASE WHEN j.body IS NOT NULL AND nullif(j.author_name,'') IS NOT NULL THEN j.author_name ELSE luiza_private.assistant_signature(t.tenant_id) END;sec:='ATENDIMENTO';
   IF t.sector<>'ATENDIMENTO' AND NOT (t.sector<>'FINANCEIRO' AND h='FINANCEIRO' AND luiza_private.exe_proposal_can_handoff(t.id,j.source_id)) THEN h:=NULL;END IF;
  ELSIF j.kind='proposal' THEN

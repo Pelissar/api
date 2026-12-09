@@ -10,7 +10,7 @@ test('theme toggles and persists without accessing session tokens',()=>{
 });
 test('all declared theme files are local and present',()=>{
  const html=fs.readFileSync('public/painel.html','utf8');
- for(const path of ['brand.svg','theme.js','nova.css','style.css']){assert.ok(html.includes('/'+path));assert.ok(fs.existsSync('public/'+path))}
+ for(const path of ['brand-v4.webp','brand-v4.css','theme.js','nova.css','style.css']){assert.ok(html.includes('/'+path));assert.ok(fs.existsSync('public/'+path))}
 });
 
 test('enterprise branding replaces legacy platform branding and exposes responsive controls',()=>{
@@ -22,7 +22,8 @@ test('enterprise branding replaces legacy platform branding and exposes responsi
 
 test('EXE AI uses unique favicon paths and local mobile icon',()=>{
  const html=fs.readFileSync('public/painel.html','utf8');
- for(const file of ['exe-favicon-v3.svg','exe-favicon-v3.png','exe-touch-v3.png','favicon.ico'])assert.ok(fs.existsSync('public/'+file));
- assert.match(html,/rel="icon" type="image\/svg\+xml" sizes="any" href="\/exe-favicon-v3.svg"/);
+ for(const file of ['exe-favicon-v4.png','exe-touch-v4.png','favicon.ico'])assert.ok(fs.existsSync('public/'+file));
+ assert.match(html,/rel="icon" type="image\/png" sizes="32x32" href="\/exe-favicon-v4\.png"/);
+ assert.match(html,/rel="apple-touch-icon" sizes="180x180" href="\/exe-touch-v4\.png"/);
  assert.ok(!html.includes('rel="icon" href="/brand.svg"'));
 });
