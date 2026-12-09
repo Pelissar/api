@@ -10,13 +10,14 @@ async function auth(path,method,body,session){
  const r=await fetch(BASE+'/auth/v1/'+path,{method,headers:{apikey:KEY,...(session?{Authorization:'Bearer '+session}:{}),...(body?{'Content-Type':'application/json'}:{})},...(body?{body:JSON.stringify(body)}:{}),cache:'no-store',redirect:'error',signal:AbortSignal.timeout(15000)});
  if(!r.ok){
   await r.body?.cancel();
-  const message=r.status===429?'Limite temporário de segurança. Confira seu e-mail e aguarde pelo menos um minuto antes de solicitar outro link.':r.status===401&&session?'Link inválido ou expirado. Solicite um novo link.':'Não foi possível concluir. Confira os dados e solicite um novo link, se necessário.';
+  const message=r.status===429?'Limite temporário de segurança. Confira seu e-mail. Aguarde antes de solicitar outro link; o limite de envio do serviço de e-mail pode durar mais de um minuto.':r.status===401&&session?'Link inválido ou expirado. Solicite um novo link.':'Não foi possível concluir. Confira os dados e solicite um novo link, se necessário.';
   throw Object.assign(Error(message),{status:r.status});
  }
  return r;
 }
 async function init(){
- if(!candidate||!['recovery','invite'].includes(type)||!/^[A-Za-z0-9._-]{20,8192}$/.test(candidate)){if(hash.has('error'))say('Link inválido ou expirado. Solicite um novo link.');return;}
+ if(hash.has('error')||hash.has('error_code')){say(hash.get('error_code')==='otp_expired'?'Este link já foi utilizado ou expirou. Solicite um novo e abra somente o e-mail mais recente.':'Link inválido ou expirado. Solicite um novo link.');return;}
+ if(!candidate||!['recovery','invite'].includes(type)||!/^[A-Za-z0-9._-]{20,8192}$/.test(candidate))return;
  try{
   const u=await (await auth('user','GET',null,candidate)).json();if(!u?.id)throw Error();
   token=candidate;$('activation-title').textContent='Defina sua senha';$('activation-text').textContent='Crie uma senha exclusiva com pelo menos 12 caracteres. Ela pertence somente à sua conta.';$('request-form').hidden=true;$('password-form').hidden=false;$('new-password').focus();

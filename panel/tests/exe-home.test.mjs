@@ -71,3 +71,36 @@ test('recovery reports rate limiting and prevents repeated requests without disa
  assert.equal(button.disabled,true);
  assert.equal(timers[0].ms,60000);
 });
+
+test('recovery callbacks from the home page route only to the fixed recovery page',()=>{
+ const script=fs.readFileSync('public/auth-callback.js','utf8');
+ assert.match(home,/src="\/auth-callback\.js\?/);
+ const run=hash=>{
+  let redirected=null,cleared=false;
+  vm.runInNewContext(script,{
+   URLSearchParams,
+   location:{hash,pathname:'/',replace:v=>{redirected=v}},
+   history:{replaceState:()=>{cleared=true}}
+  });
+  return {redirected,cleared};
+ };
+ const mock='mock.token.'+'a'.repeat(30);
+ const ok=run('#type=recovery&access_token='+mock+'&refresh_token=private&redirect_to=https://untrusted.invalid');
+ assert.equal(ok.redirected,'/primeiro-acesso.html#type=recovery&access_token='+mock);
+ assert.equal(ok.cleared,true);
+ assert.deepEqual(run('#error=access_denied&error_code=otp_expired&error_description=ignored'),{redirected:'/primeiro-acesso.html#error=access_denied&error_code=otp_expired',cleared:true});
+ assert.deepEqual(run('#planos'),{redirected:null,cleared:false});
+ assert.deepEqual(run('#type=signup&access_token='+mock),{redirected:null,cleared:false});
+});
+test('expired recovery displays a local explanation without contacting the API',()=>{
+ const script=fs.readFileSync('public/primeiro-acesso.js','utf8'),elements=new Map();
+ const element=id=>{if(!elements.has(id))elements.set(id,{textContent:'',value:'',hidden:false,focus(){}});return elements.get(id)};
+ let calls=0,cleared=false;
+ vm.runInNewContext(script,{
+  document:{getElementById:element},location:{hash:'#error=access_denied&error_code=otp_expired',origin:'https://exeai26.netlify.app',pathname:'/primeiro-acesso.html'},
+  URLSearchParams,encodeURIComponent,AbortSignal,TextEncoder,
+  history:{replaceState(){cleared=true}},setTimeout(){},fetch:()=>{calls++;throw Error('unexpected network call')}
+ });
+ assert.equal(calls,0);assert.equal(cleared,true);
+ assert.match(element('activation-status').textContent,/já foi utilizado ou expirou/);
+});
