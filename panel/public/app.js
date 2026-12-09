@@ -99,9 +99,9 @@ async function chat(p,history,revision){
  const columns='id,customer_name,phone,subject,sector,status,channel,assigned_to,assigned_name,ai_paused,updated_at,created_at';
  const closed=t=>['RESOLVED','CLOSED'].includes(t.status);
  const eligible=t=>isAdmin()||me.sector===t.sector;
- const owns=t=>staff&&eligible(t)&&t.assigned_to===me.user_id&&t.sector!=='ATENDIMENTO'&&t.ai_paused&&!closed(t);
+ const owns=t=>staff&&eligible(t)&&t.assigned_to===me.user_id&&(t.sector!=='ATENDIMENTO'||isAdmin())&&t.ai_paused&&!closed(t);
  const claimable=t=>staff&&eligible(t)&&t.sector!=='ATENDIMENTO'&&t.ai_paused&&t.status==='TRANSFERRED'&&!t.assigned_to;
- const state=t=>closed(t)?stateNames[t.status]:t.sector==='ATENDIMENTO'?'Luiza':t.assigned_name||'Aguardando atendente';
+ const state=t=>closed(t)?stateNames[t.status]:t.assigned_name||(t.sector==='ATENDIMENTO'?'Luiza':'Aguardando atendente');
  function drawList(){
   clear(inbox);for(const [id,b]of tabButtons){b.classList.toggle('active',id===filterMode);b.setAttribute('aria-pressed',String(id===filterMode))}
   const filtered=threads.filter(t=>{
@@ -153,7 +153,8 @@ async function chat(p,history,revision){
   compose.hidden=closed(t)||(staff&&!owner)||(!staff&&t.channel!=='web');
   if(staff&&owner&&t.channel==='whatsapp'){if(internal)internal.disabled=false;if(suggest)suggest.hidden=false;submit.textContent='Enviar mensagem';input.placeholder='Escreva sua resposta';add(noticeArea,'p','O texto será enviado pelo WhatsApp somente dentro da janela de 24 horas. Consulte as movimentações para confirmar o envio.','sub')}
   else if(staff&&owner){if(internal)internal.disabled=false;if(suggest)suggest.hidden=false;submit.textContent='Enviar mensagem'}
-  if(canClaim){const line=add(noticeArea,'div',null,'claim-banner');add(line,'strong','Conversa disponível para seu setor');btn(line,'Assumir conversa',()=>route('claim'),'primary')}
+  if(staff&&isAdmin()&&!closed(t)&&t.sector==='ATENDIMENTO'&&!t.assigned_to){const line=add(noticeArea,'div',null,'claim-banner');add(line,'strong','Luiza está no controle da conversa');btn(line,'Pausar IA e assumir',()=>route('admin_takeover'),'primary')}
+  else if(canClaim){const line=add(noticeArea,'div',null,'claim-banner');add(line,'strong','Conversa disponível para seu setor');btn(line,'Assumir conversa',()=>route('claim'),'primary')}
   else if(staff&&!owner){add(noticeArea,'p',closed(t)?'Atendimento encerrado.':t.sector==='ATENDIMENTO'?'A Luiza está na fila inicial. Acompanhe a conversa; respostas humanas ficam bloqueadas.':t.assigned_to?'Responsável: '+(t.assigned_name||'Outro atendente')+'. Visualização somente.':'Encaminhado a '+labelSector(t.sector)+'. Aguarde o setor responsável.','read-only')}
   else if(closed(t))add(noticeArea,'p','Atendimento encerrado.','read-only');
  }
@@ -163,8 +164,8 @@ async function chat(p,history,revision){
   for(const [k,v]of [['Cliente',t.customer_name],['Contato',t.phone||'Portal web'],['Assunto',t.subject],['Canal',t.channel==='whatsapp'?'WhatsApp':'Chat web'],['Setor',labelSector(t.sector)],['Situação',stateNames[t.status]],['Responsável',t.assigned_name||(t.sector==='ATENDIMENTO'?'Luiza':'Não atribuído')],['Criado em',dt(t.created_at)]]){const r=add(ctx,'div',null,'row');add(r,'small',k);add(r,'strong',v||'—')}
   const controls=add(ctx,'div',null,'context-actions');
   if(canClaim)add(controls,'p','Use o botão Assumir conversa abaixo das mensagens.','sub');
-  if(!ended&&(owner||(isAdmin()&&!t.assigned_to))){const opts=sectorsList.filter(([code])=>code!==t.sector);const s=select(controls,'Transferir para',opts,opts[0]?.[0]);btn(controls,'Transferir',()=>route('transfer',s.value),'secondary');if(t.sector!=='ATENDIMENTO')btn(controls,'Devolver à Luiza',()=>route('return_ai'),'ghost')}
-  if(!ended&&t.assigned_to&&(owner||isAdmin()))btn(controls,'Liberar conversa',()=>route('release'),'ghost');
+  if(!ended&&(owner||(isAdmin()&&!t.assigned_to))){const opts=sectorsList.filter(([code])=>code!==t.sector);const s=select(controls,'Transferir para',opts,opts[0]?.[0]);btn(controls,'Transferir',()=>route('transfer',s.value),'secondary');if(t.sector!=='ATENDIMENTO'||owner)btn(controls,'Devolver à Luiza',()=>route('return_ai'),'ghost')}
+  if(!ended&&t.sector!=='ATENDIMENTO'&&t.assigned_to&&(owner||isAdmin()))btn(controls,'Liberar conversa',()=>route('release'),'ghost');
   if(owner)btn(controls,'Resolver atendimento',()=>route('resolve'),'secondary');
   if(ended&&(isAdmin()||(eligible(t)&&t.assigned_to===me.user_id)))btn(controls,'Reabrir atendimento',()=>route('reopen'),'secondary');
   add(ctx,'h3','Histórico de movimentações');if(!events.length)add(ctx,'p','Nenhuma movimentação.','sub');
@@ -184,7 +185,7 @@ async function chat(p,history,revision){
    let day='';for(const m of msg.rows.reverse()){
     const d=dt(m.created_at).split(',')[0];if(d!==day){day=d;add(messagesPanel,'div',day,'chat-day')}
     const out=staff?m.author_role!=='client':m.author_role==='client';const item=add(messagesPanel,'article',null,'bubble'+(out?' out':'')+(m.internal?' note':'')+(m.author_role==='ai'?' ai-message':''));
-    const heading=m.internal?'NOTA INTERNA — '+m.author_name:m.author_role==='ai'?'LUIZA — ATENDENTE VIRTUAL':m.author_role==='client'?m.author_name.toUpperCase():(labelSector(m.author_sector)||'Equipe').toUpperCase()+' — '+m.author_name;
+    const heading=m.internal?'NOTA INTERNA — '+m.author_name:m.author_role==='ai'?'LUIZA — ATENDENTE VIRTUAL':m.author_role==='client'?m.author_name.toUpperCase():m.author_name==='Lucas - CEO'?m.author_name:(labelSector(m.author_sector)||'Equipe').toUpperCase()+' — '+m.author_name;
     add(item,'strong',heading);add(item,'div',m.body,'body');add(item,'time',dt(m.created_at));
    }
    if(!msg.rows.length)empty(messagesPanel,'Nenhuma mensagem registrada.');

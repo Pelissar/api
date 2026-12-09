@@ -26,7 +26,7 @@ export default async function handler(req){
    [thread]=await list('luiza_threads',{select:'id,tenant_id,customer_id,channel,sector,ai_paused,status,assigned_to',id:'eq.'+body.thread_id,limit:'1'},token);
    if(!thread||thread.tenant_id!==actor.tenant_id||(auto&&thread.channel!=='web')||['RESOLVED','CLOSED'].includes(thread.status))return reply(403,{message:'Atendimento não autorizado.'});
    if(auto&&(thread.customer_id!==user.id||thread.ai_paused||thread.sector!=='ATENDIMENTO'))return reply(200,{state:'skipped'});
-   if(!auto&&(thread.assigned_to!==user.id||thread.sector==='ATENDIMENTO'||!thread.ai_paused||(actor.role==='team'&&actor.sector!==thread.sector)))return reply(403,{message:'Assuma a conversa encaminhada antes de solicitar sugestões.'});
+   if(!auto&&(thread.assigned_to!==user.id||(thread.sector==='ATENDIMENTO'&&actor.role!=='admin')||!thread.ai_paused||(actor.role==='team'&&actor.sector!==thread.sector)))return reply(403,{message:'Assuma a conversa encaminhada antes de solicitar sugestões.'});
   }
   const key=process.env.OPENAI_API_KEY?.trim();
   const service=process.env.SUPABASE_SERVICE_ROLE_KEY;
