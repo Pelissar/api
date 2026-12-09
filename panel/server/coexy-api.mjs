@@ -30,7 +30,8 @@ export async function sendText(channel,job,fetcher=fetch){
  if(!digits(job.phone_number_id)||typeof job.phone!=='string'||!/^\d{7,20}$/.test(job.phone)||typeof job.id!=='string'||!/^[0-9a-f-]{36}$/i.test(job.id))throw Error('invalid_destination');
  const names={FINANCEIRO:'FINANCEIRO',TECNICO:'TÉCNICO',SUPORTE:'SUPORTE'};
  const author=String(job.author_name||'').replace(/[\r\n*]/g,' ').slice(0,100);
- const text=job.kind==='human'?'*'+(author==='Lucas - CEO'?author:(names[job.author_sector]||'ATENDIMENTO')+' — '+author)+'*\n\n'+job.body:job.body;
+ if(typeof job.body!=='string'||!job.body.trim())throw Error('invalid_message');
+ const text=job.kind==='human'?'*'+(author==='Lucas - CEO'?author:(names[job.author_sector]||'ATENDIMENTO')+' — '+author)+'*\n\n'+job.body:job.kind==='ai'?'*Luiza - Atendimento*\n\n'+job.body:job.body;
  if(typeof text!=='string'||!text.trim()||text.length>4096)throw Error('invalid_message');
  const r=await fetcher(BASE+'/meta-proxy/'+job.phone_number_id+'/messages',{method:'POST',headers:{Authorization:'Bearer '+token,'Content-Type':'application/json'},redirect:'error',body:JSON.stringify({messaging_product:'whatsapp',recipient_type:'individual',to:job.phone,type:'text',text:{body:text,preview_url:false},idempotency_key:'luiza-'+job.id}),signal:AbortSignal.timeout(10000)});
  if(!r.ok){await r.body?.cancel();throw Error('provider_http_'+r.status)}
