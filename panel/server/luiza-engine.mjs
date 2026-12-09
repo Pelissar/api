@@ -2,7 +2,7 @@ function truncate(x,n){return String(x??'').slice(0,n)}
 function normalize(s){return String(s||'').normalize('NFD').replace(/[\u0300-\u036f]/g,'').toLowerCase()}
 function relevant(items,words,fields,limit){const tokens=[...new Set(normalize(words).split(/\W+/).filter(w=>w.length>2))].slice(0,100);return items.map(x=>{const value=normalize(fields.map(k=>x[k]).join(' '));return{x,score:tokens.reduce((n,w)=>n+(value.includes(w)?1:0),0)}}).sort((a,b)=>b.score-a.score).slice(0,limit).map(x=>x.x)}
 const sectors=['FINANCEIRO','TECNICO','SUPORTE'];
-export async function generateReply({preferences,history,catalog,knowledge,channel='web',pendingSector=null,key,model=process.env.OPENAI_MODEL||'gpt-4o-mini',fetcher=fetch}){
+export async function generateReply({preferences,history,catalog,knowledge,channel='web',pendingSector=null,key,model=process.env.OPENAI_MODEL||'gpt-4o-mini',fetcher=fetch,maxCompletionTokens}){
   const words=history.filter(x=>x.author_role==='client').slice(0,6).map(x=>x.body).join(' ');
   const active=history.filter(x=>x.wa_origin!=='history');
   const presented=active.some(x=>x.author_role==='ai');
@@ -29,7 +29,7 @@ export async function generateReply({preferences,history,catalog,knowledge,chann
     'Limite máximo de caracteres: '+String(Math.min(3000,Math.max(100,Number(preferences.max_reply_chars)||1200)))+'. Não use emojis.'
   ].join('\n');
   const data={channel,current_customer_messages:latest,conversation:history.slice().reverse().map(x=>({role:x.author_role,message:truncate(x.body,2500)})),catalog:products,knowledge:facts};
-  const r=await fetcher('https://api.openai.com/v1/chat/completions',{method:'POST',headers:{Authorization:'Bearer '+key,'Content-Type':'application/json'},body:JSON.stringify({model,temperature:0.55,response_format:{type:'json_object'},messages:[{role:'system',content:system},{role:'user',content:JSON.stringify(data)}]}),signal:AbortSignal.timeout(20000)});
+  const r=await fetcher('https://api.openai.com/v1/chat/completions',{method:'POST',headers:{Authorization:'Bearer '+key,'Content-Type':'application/json'},body:JSON.stringify({model,temperature:0.55,...(Number.isSafeInteger(maxCompletionTokens)&&maxCompletionTokens>0?{max_completion_tokens:maxCompletionTokens}:{}),response_format:{type:'json_object'},messages:[{role:'system',content:system},{role:'user',content:JSON.stringify(data)}]}),signal:AbortSignal.timeout(20000)});
   if(!r.ok){await r.body?.cancel();throw Error('openai_http_'+r.status)}
   const payload=await r.json();let answer;try{answer=JSON.parse(payload.choices?.[0]?.message?.content||'')}catch{throw Error('openai_invalid_response')}
   if(typeof answer.reply!=='string'||!answer.reply.trim()||answer.reply.length>Math.min(3000,Math.max(100,Number(preferences.max_reply_chars)||1200)))throw Error('openai_invalid_response');
