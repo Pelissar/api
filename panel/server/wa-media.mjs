@@ -3,6 +3,7 @@ const PROXY='https://api.coexy.com.br/functions/v1/meta-proxy';
 export const MAX_IMAGE=5*1024*1024;
 const TYPES=new Set(['image/jpeg','image/png','image/webp']);
 const ORIGINS=new Set(['https://pelissaria.netlify.app','https://deploy-preview-1--pelissaria.netlify.app']);
+function allowedOrigins(extra){const result=new Set(ORIGINS);for(const entry of String(extra||'').split(',')){try{const u=new URL(entry.trim());if(u.protocol==='https:'&&u.origin===entry.trim())result.add(u.origin)}catch{}}return result}
 const ID=/^\d{5,40}$/;
 const UUID=/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 const AUTH=/^Bearer [A-Za-z0-9._-]{20,8192}$/;
@@ -35,9 +36,10 @@ export async function fetchImage(channel,reference,fetcher=fetch){
  return {bytes,type}
 }
 export function createMediaHandler({env,fetcher=fetch}){
+ const origins=allowedOrigins(env.EXE_ALLOWED_ORIGINS);
  return async req=>{
   const origin=req.headers.get('origin')||'';
-  if(!ORIGINS.has(origin))return new Response(null,{status:403,headers:{'Cache-Control':'no-store'}});
+  if(!origins.has(origin))return new Response(null,{status:403,headers:{'Cache-Control':'no-store'}});
   if(req.method==='OPTIONS')return new Response(null,{status:204,headers:{...cors(origin),'Access-Control-Max-Age':'600'}});
   if(req.method!=='GET')return failure(origin,405,'method_not_allowed');
   const auth=req.headers.get('authorization')||'',id=new URL(req.url).searchParams.get('message_id');
