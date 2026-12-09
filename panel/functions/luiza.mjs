@@ -25,7 +25,7 @@ export default async function handler(req){
   const auto=body.mode==='auto';
   if(auto&&actor.role!=='client'||!auto&&!['admin','team'].includes(actor.role))return reply(403,{message:'Acesso não autorizado.'});
   if(auto&&(thread.customer_id!==user.id||thread.ai_paused||thread.sector!=='ATENDIMENTO'))return reply(200,{state:'skipped'});
-  const key=process.env.OPENAI_API_KEY;
+  const key=process.env.OPENAI_API_KEY?.trim();
   const service=process.env.SUPABASE_SERVICE_ROLE_KEY;
   if(!key?.trim()){if(auto)return reply(200,{state:'skipped'});return reply(409,{message:'Cadastre OPENAI_API_KEY no servidor.'})}
   if(auto&&!service?.trim())return reply(200,{state:'skipped'});

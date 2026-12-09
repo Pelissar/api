@@ -1,16 +1,39 @@
+import {createHash} from 'node:crypto';
 // Read-only checks. Never return provider payloads, tokens, or error text.
 const result=(state,detail,extra={})=>({state,detail,...extra});
 const absent=()=>result('missing','Variável ausente');
 const http=(code)=>result(code===401||code===403?'denied':'error',code===401||code===403?'Acesso recusado (HTTP '+code+')':code===429?'Limite de requisições (HTTP 429)':'Resposta HTTP '+code);
 const failed=()=>result('error','Não foi possível concluir a consulta; verifique a conexão.');
-export async function checkOpenAI(key,model,fetcher=fetch){
- if(!key?.trim())return absent();
+export async function checkOpenAI(raw,model,fetcher=fetch){
+ const key=typeof raw==='string'?raw.trim():'';
+ if(!key)return absent();
+ // No provider error message, token fragment or raw response is exposed.
+ if(!key.startsWith('sk-')||/[\s"'<>]/.test(key))return result('error','Formato inválido: use somente a chave secreta sk-…, sem aspas, espaços internos ou Bearer.');
+ const fingerprint=createHash('sha256').update(key,'utf8').digest('hex').slice(0,12);
+ const finish=(state,detail)=>result(state,detail,{fingerprint});
+ const known={
+  invalid_api_key:'Chave inválida ou revogada',
+  invalid_authentication:'Credencial não aceita',
+  ip_not_authorized:'IP do servidor não autorizado',
+  organization_deactivated:'Organização desativada',
+  organization_not_found:'Organização não encontrada',
+  project_not_found:'Projeto não encontrado',
+  insufficient_permissions:'Permissões insuficientes',
+  missing_scope:'Permissão de endpoint ausente',
+  model_not_found:'Modelo indisponível para esta chave'
+ };
  try{
   const r=await fetcher('https://api.openai.com/v1/models/'+encodeURIComponent(model),{headers:{Authorization:'Bearer '+key},redirect:'error',signal:AbortSignal.timeout(6500)});
-  if(!r.ok){await r.body?.cancel();return http(r.status)}
+  if(!r.ok){
+   let data;try{data=await r.json()}catch{}
+   const code=data?.error?.code;
+   const explanation=typeof code==='string'&&Object.hasOwn(known,code)?known[code]:null;
+   const safe=http(r.status);
+   return finish(safe.state,safe.detail+(explanation?' — '+explanation:''));
+  }
   const data=await r.json();
-  return data?.id===model?result('ok','Modelo acessível: '+model):result('error','Modelo não confirmado');
- }catch{return failed()}
+  return data?.id===model?finish('ok','Modelo acessível: '+model):finish('error','Modelo não confirmado');
+ }catch{return finish('error','Não foi possível concluir a consulta; verifique a conexão.')}
 }
 export async function checkSupabase(url,key,tenantId,fetcher=fetch){
  if(!key?.trim())return absent();
