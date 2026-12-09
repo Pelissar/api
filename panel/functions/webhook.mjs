@@ -1,9 +1,11 @@
 import {handleWebhook} from '../server/coexy-webhook.mjs';
+import {drainQueue} from '../server/wa-worker.mjs';
+import {sendingEnabled} from '../server/coexy-api.mjs';
 
 const reasons = new Set(['method_not_allowed','webhook_not_configured','unsupported_media_type','invalid_body','invalid_signature','invalid_meta_payload','database_unavailable','database_confirmation_missing','channel_not_enabled_or_stale_message']);
 const count = (value) => Number.isSafeInteger(value) && value >= 0 ? value : null;
 
-export default async function handler(req) {
+export default async function handler(req,context) {
   try {
     const response = await handleWebhook(req);
     // Diagnostic metadata only; never log headers, secrets, phone IDs or message bodies.
@@ -20,6 +22,7 @@ export default async function handler(req) {
         ignored: count(result.ignored)
       };
       console.info(JSON.stringify(record));
+      if(response.ok&&record.received>0&&sendingEnabled()&&typeof context?.waitUntil==='function')context.waitUntil(new Promise(resolve=>setTimeout(resolve,2300)).then(()=>drainQueue()).catch(()=>{}));
     } catch {
       console.info(JSON.stringify({component:'coexy-webhook',status:response.status,reason:'response_summary_unavailable'}));
     }

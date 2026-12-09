@@ -71,10 +71,10 @@ export async function handleWebhook(req,{env=process.env,fetcher=fetch}={}){
  if(!/^application\/json(?:\s*;|$)/i.test(req.headers.get('content-type')||''))return json(415,{error:'unsupported_media_type'});
  let raw;try{raw=await readLimited(req)}catch(e){return json(e?.message==='large'?413:400,{error:'invalid_body'})}
  if(!verifySignature(raw,req.headers.get(cfg.header),cfg.secret,cfg.format))return json(401,{error:'invalid_signature'});
- let parsed;try{parsed=parseMeta(JSON.parse(raw.toString('utf8')))}catch{return json(400,{error:'invalid_meta_payload'})}
+ let parsed;try{const payload=JSON.parse(raw.toString('utf8'));if(['channel_status_update','channel_health_update'].includes(payload?.event))return json(200,{received:0,accepted:0,duplicates:0,ignored:1});parsed=parseMeta(payload)}catch{return json(400,{error:'invalid_meta_payload'})}
  if(!parsed.items.length)return json(200,{received:0,accepted:0,duplicates:0,ignored:parsed.ignored});
  try{
-  const r=await fetcher(DB+'/rest/v1/rpc/luiza_coexy_ingest',{method:'POST',redirect:'error',headers:{apikey:cfg.service,Authorization:'Bearer '+cfg.service,'Content-Type':'application/json',Accept:'application/json'},body:JSON.stringify({p_items:parsed.items}),signal:AbortSignal.timeout(9000)});
+  const r=await fetcher(DB+'/rest/v1/rpc/luiza_coexy_ingest',{method:'POST',redirect:'error',headers:{apikey:cfg.service,Authorization:'Bearer '+cfg.service,'Content-Type':'application/json',Accept:'application/json'},body:JSON.stringify({p_items:parsed.items}),signal:AbortSignal.timeout(5500)});
   if(!r.ok){await r.body?.cancel();return json(503,{error:'database_unavailable'})}
   const v=await r.json();
   if(!v||!['accepted','duplicates','ignored'].every(k=>Number.isInteger(v[k])&&v[k]>=0)||v.accepted+v.duplicates+v.ignored!==parsed.items.length)return json(503,{error:'database_confirmation_missing'});

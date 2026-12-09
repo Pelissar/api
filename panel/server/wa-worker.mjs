@@ -1,0 +1,52 @@
+import {generateReply} from './luiza-engine.mjs';
+import {readChannels,sendText,safeReason,sendingEnabled} from './coexy-api.mjs';
+const URL='https://zbqyqdabnsgptgnffoum.supabase.co';
+const say=(state,reason)=>console.info(JSON.stringify({component:'luiza-whatsapp-worker',state,reason}));
+export async function runQueue({env=process.env,fetcher=fetch}={}){
+ if(!sendingEnabled(env))return {state:'disabled'};
+ const service=env.SUPABASE_SERVICE_ROLE_KEY?.trim();
+ if(!service||!env.COEXY_API_KEY?.trim())return {state:'not_configured'};
+ async function db(path,body){
+  const r=await fetcher(URL+path,{method:body?'POST':'GET',headers:{apikey:service,Authorization:'Bearer '+service,Accept:'application/json',...(body?{'Content-Type':'application/json'}:{})},...(body?{body:JSON.stringify(body)}:{}),redirect:'error',signal:AbortSignal.timeout(6000)});
+  if(!r.ok){await r.body?.cancel();throw Error('database_http_'+r.status)}
+  return r.json();
+ }
+ const rpc=(name,body)=>db('/rest/v1/rpc/'+name,body);
+ const list=(name,params)=>db('/rest/v1/'+name+'?'+new URLSearchParams(params));
+ let channels;
+ try{channels=await readChannels(env.COEXY_API_KEY,fetcher)}catch(e){const reason=safeReason(e);say('unavailable',reason);return {state:'unavailable',reason}}
+ let j;
+ try{j=await rpc('luiza_wa_claim',{});if(!j)return {state:'empty'}}catch(e){say('unavailable',safeReason(e));return {state:'unavailable'}}
+ const finish=(provider,error,retry)=>rpc('luiza_wa_finish',{p_id:j.id,p_lease:j.lease,p_provider_id:provider,p_error:error,p_retry:retry});
+ try{
+  let body=j.body,handoff=j.handoff;
+  if(j.kind==='ai'&&!body){
+   const key=env.OPENAI_API_KEY?.trim();if(!key)throw Error('openai_key_missing');
+   const [prefs,hist,catalog,knowledge]=await Promise.all([
+    list('luiza_preferences',{select:'*',tenant_id:'eq.'+j.tenant_id,limit:'1'}),
+    list('luiza_messages',{select:'id,author_role,author_name,body,created_at',thread_id:'eq.'+j.thread_id,internal:'eq.false',order:'created_at.desc,id.desc',limit:'24'}),
+    list('luiza_catalog',{select:'kind,name,sku,category,description,details,price,stock,lead_time,sector',tenant_id:'eq.'+j.tenant_id,active:'eq.true',order:'updated_at.desc',limit:'500'}),
+    list('luiza_knowledge',{select:'title,content',tenant_id:'eq.'+j.tenant_id,active:'eq.true',order:'updated_at.desc',limit:'200'})
+   ]);
+   if(!prefs[0]?.ai_enabled||!prefs[0]?.auto_whatsapp_enabled||hist[0]?.id!==j.source_id){
+    await rpc('luiza_wa_prepare',{p_id:j.id,p_lease:j.lease,p_body:null,p_handoff:null});return {state:'cancelled'};
+   }
+   const answer=await generateReply({preferences:prefs[0],history:hist,catalog,knowledge,channel:'whatsapp',key,model:env.OPENAI_MODEL||'gpt-4o-mini',fetcher});
+   body=answer.reply;handoff=answer.sector;
+  }
+  const prepared=await rpc('luiza_wa_prepare',{p_id:j.id,p_lease:j.lease,p_body:body??null,p_handoff:handoff??null});
+  if(!prepared)return {state:'cancelled'};
+  const matched=channels.filter(c=>c.phone_number_id===prepared.phone_number_id);
+  if(matched.length!==1)throw Error('channel_unavailable');
+  const providerId=await sendText(matched[0],prepared,fetcher);
+  const saved=await finish(providerId,null,false);
+  if(saved!==true)throw Error('database_confirmation_missing');
+  say('accepted',null);return {state:'accepted'};
+ }catch(e){
+  const reason=safeReason(e);
+  const retry=reason==='connection_error'||reason==='provider_confirmation_missing'||reason==='database_confirmation_missing'||/^provider_http_(429|5\d\d)$/.test(reason)||/^openai_http_(429|5\d\d)$/.test(reason)||/^database_http_5\d\d$/.test(reason);
+  try{await finish(null,reason,retry)}catch{}
+  say('unconfirmed',reason);return {state:'unconfirmed',reason};
+ }
+}
+export async function drainQueue(max=3){for(let n=0;n<max;n++){const r=await runQueue();if(!['accepted','cancelled'].includes(r.state))break}}
