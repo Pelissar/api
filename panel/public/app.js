@@ -517,11 +517,16 @@ async function prefs(p){
  const sample=add(identity,'div',null,'identity-preview');const sampleIcon=add(sample,'img');sampleIcon.src='/brand-v4.webp';sampleIcon.alt='';const sampleBody=add(sample,'div');const sampleName=add(sampleBody,'strong',assistantName+' - '+assistantTitle);add(sampleBody,'small','Prévia da assinatura · WhatsApp e histórico');
  function signaturePreview(){sampleName.textContent=(agent.value.trim()||'Nome')+' - '+(title.value.trim()||'Cargo')}
  agent.oninput=title.oninput=signaturePreview;
- const behavior=box(f,'Personalidade e comunicação','Defina como o assistente se apresenta, responde e utiliza o contexto.');
+ const behavior=box(f,'Personalidade e inteligência','Escolha a forma de conversar e personalize o atendimento digital da empresa. O assistente se identifica com transparência quando perguntado.');
  const fields={};
  const groups=[['tone','Tom de voz',4000],['greeting_policy','Saudação e apresentação',4000],['response_style','Estilo de resposta',4000],['unknown_policy','Quando não souber responder',4000],['handoff_rules','Regras de encaminhamento por setor',5000],['business_hours','Horários e orientações de disponibilidade',2000],['instructions','Regras comerciais e instruções adicionais',12000]];
  const bg=add(behavior,'div',null,'formgrid');
  for(const [key,label,max] of groups){fields[key]=field(bg,label,'textarea',x[key],key==='instructions');fields[key].maxLength=max}
+ const preset=select(bg,'Estilo de conversa',[['natural','Natural e cordial'],['direct','Direto e objetivo'],['formal','Formal e profissional']],x.conversation_style||'natural');
+ const emojis=check(bg,'Permitir emojis ocasionais',x.reply_emoji===true);
+ const signature=check(bg,'Exibir assinatura em todas as respostas automáticas do WhatsApp',x.signature_each_reply!==false);
+ const visual=check(bg,'Permitir análise de imagens recebidas (WhatsApp)',x.media_analysis_enabled===true);
+ add(bg,'p','A análise de imagens usa o modelo da OpenAI apenas com mídias recentes da conversa autorizada. Pode aumentar o consumo de IA. Quando não houver imagem disponível, o assistente informa a limitação.','sub wide');
  const length=field(bg,'Limite de caracteres por resposta','number',x.max_reply_chars||1200);length.min=100;length.max=3000;length.step=1;length.required=true;
  const channels=box(f,'Automação por canal','Controle os canais sem alterar as permissões da equipe.');
  const enabled=check(channels,'Ativar inteligência e sugestões',x.ai_enabled),automatic=check(channels,'Resposta automática no portal do cliente',x.auto_web_enabled),siteAuto=check(channels,'Resposta automática no site institucional',x.auto_site_enabled),waAuto=check(channels,'Resposta automática no WhatsApp',x.auto_whatsapp_enabled);
@@ -529,7 +534,7 @@ async function prefs(p){
  add(channels,'p','O assistente consulta os dados autorizados da empresa. O atendimento humano tem prioridade quando alguém assume a conversa.','sub');
  const bar=add(f,'div',null,'settings-actions');add(bar,'span','As alterações valem para novas respostas.','sub');const save=add(bar,'button','Salvar configurações','primary');save.type='submit';
  f.onsubmit=async e=>{e.preventDefault();save.disabled=true;try{
-  const data={assistant_name:agent.value.trim(),assistant_title:title.value.trim(),company_name:name.value.trim(),max_reply_chars:Number(length.value),ai_enabled:enabled.checked,auto_web_enabled:automatic.checked,auto_site_enabled:siteAuto.checked,auto_whatsapp_enabled:waAuto.checked,updated_at:new Date().toISOString()};
+  const data={assistant_name:agent.value.trim(),assistant_title:title.value.trim(),company_name:name.value.trim(),max_reply_chars:Number(length.value),conversation_style:preset.value,reply_emoji:emojis.checked,signature_each_reply:signature.checked,media_analysis_enabled:visual.checked,ai_enabled:enabled.checked,auto_web_enabled:automatic.checked,auto_site_enabled:siteAuto.checked,auto_whatsapp_enabled:waAuto.checked,updated_at:new Date().toISOString()};
   for(const [key]of groups)data[key]=fields[key].value.trim();
   if(!data.assistant_name||!data.assistant_title)throw Error('Informe o nome e o cargo do assistente.');
   const saved=await write('luiza_preferences','PATCH',scope(),data);assistantName=saved.assistant_name;assistantTitle=saved.assistant_title;void refreshAiSidebar(true);note('Configurações salvas.');

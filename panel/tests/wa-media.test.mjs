@@ -29,3 +29,8 @@ test('authorized photo response contains only image bytes and private headers',a
  const handler=createMediaHandler({env,fetcher:async(u)=>u.includes('/rpc/')?Response.json(ref):u.endsWith('/api/channels')?Response.json([channel]):u===url?new Response(jpeg,{headers:{'Content-Type':'image/jpeg'}}):Response.json({url,mime_type:'image/jpeg'})});
  const res=await handler(req());assert.equal(res.status,200);assert.equal(res.headers.get('cache-control'),'private, no-store');assert.equal(res.headers.get('content-type'),'image/jpeg');assert.deepEqual(new Uint8Array(await res.arrayBuffer()),jpeg);
 });
+
+test('production EXE AI domain is authorized for the authenticated image endpoint',async()=>{
+ const h=createMediaHandler({env,fetcher:async()=>Response.json(null)});
+ assert.equal((await h(req(auth,'https://exeai26.netlify.app'))).status,404);
+});

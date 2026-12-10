@@ -44,3 +44,14 @@ test('provider rejection keeps only safe numeric details',async()=>{
  await assert.rejects(()=>sendText(channel,job,async()=>res({error:{code:131042}},400)),/provider_http_400_code_131042/);
  assert.equal(await providerErrorReason(new Response('x'.repeat(20000),{status:400})),'provider_http_400');
 });
+
+test('optional natural WhatsApp replies omit repeated signatures; other kinds retain labels',async()=>{
+ await sendText(channel,{...job,kind:'ai',omit_signature:true,author_name:'Luiza - Atendimento'},async(_url,opts)=>{
+  assert.equal(JSON.parse(opts.body).text.body,'Resposta teste');
+  return res({messages:[{id:'wamid.mock'}]});
+ });
+ await sendText(channel,{...job,kind:'human',omit_signature:true},async(_url,opts)=>{
+  assert.equal(JSON.parse(opts.body).text.body,'*SUPORTE — Teste*\n\nResposta teste');
+  return res({messages:[{id:'wamid.mock'}]});
+ });
+});

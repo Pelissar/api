@@ -2,7 +2,7 @@ import {readChannels} from './coexy-api.mjs';
 const PROXY='https://api.coexy.com.br/functions/v1/meta-proxy';
 export const MAX_IMAGE=5*1024*1024;
 const TYPES=new Set(['image/jpeg','image/png','image/webp']);
-const ORIGINS=new Set(['https://pelissaria.netlify.app','https://deploy-preview-1--pelissaria.netlify.app']);
+const ORIGINS=new Set(['https://pelissaria.netlify.app','https://deploy-preview-1--pelissaria.netlify.app','https://exeai26.netlify.app','https://deploy-preview-1--exeai26.netlify.app']);
 function allowedOrigins(extra){const result=new Set(ORIGINS);for(const entry of String(extra||'').split(',')){try{const u=new URL(entry.trim());if(u.protocol==='https:'&&u.origin===entry.trim())result.add(u.origin)}catch{}}return result}
 const ID=/^\d{5,40}$/;
 const UUID=/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
