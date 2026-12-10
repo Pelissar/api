@@ -5,7 +5,7 @@ const say=(state,reason)=>console.info(JSON.stringify({component:'luiza-whatsapp
 export async function runQueue({env=process.env,fetcher=fetch}={}){
  if(!sendingEnabled(env))return {state:'disabled'};
  const service=env.SUPABASE_SERVICE_ROLE_KEY?.trim();
- if(!service||!env.COEXY_API_KEY?.trim())return {state:'not_configured'};
+ if(!service||!env.COEXY_API_KEY?.trim())return {state:'not_configured',reason:'missing_coexy_or_service_key'};
  async function db(path,body){
   const r=await fetcher(URL+path,{method:body?'POST':'GET',headers:{apikey:service,Authorization:'Bearer '+service,Accept:'application/json',...(body?{'Content-Type':'application/json'}:{})},...(body?{body:JSON.stringify(body)}:{}),redirect:'error',signal:AbortSignal.timeout(6000)});
   if(!r.ok){await r.body?.cancel();throw Error('database_http_'+r.status)}

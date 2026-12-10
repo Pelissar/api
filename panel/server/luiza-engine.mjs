@@ -25,10 +25,19 @@ function conversationalTurn(history, preferences, existingProposal, proposalEnab
  const yes=/^(?:sim|isso|isso mesmo|pode|pode sim|claro|ok|certo|correto|combinado|beleza|vamos|quero|por favor)$/.test(text);
  const commercial=/(?:\bvalor\b|\bpreco\b|\borcamento\b|\bproposta\b|\bfinanceiro\b)/;
  const check=/\b(?:confirm\w*|revis\w*|verific\w*|consult\w*|confer\w*|corrig\w*|errad\w*|mud\w*|certo|mesmo|caro|quanto|qual|novamente|de novo)\b/;
- const review=(commercial.test(text)&&check.test(text))||(check.test(text)&&commercial.test(prev));
+ // A new product/service question must not be hijacked by the old quote.
+ const newRequest=/\b(?:nov[ao]|outr[ao]|diferente)\s+(?:projeto|produto|servico|proposta|orcamento|site)\b/.test(text);
+ const namedItem=/\b(?:valor|preco|custo)\s+(?:do|da|de|dos|das|para)\s+(?!proposta\b|orcamento\b|projeto\b|investimento\b)/.test(text);
+ const quoteRef=/\b(?:proposta|orcamento)\b/.test(text)&&!newRequest;
+ const directPrice=/^(?:(?:mas|entao|e|qual|quanto|por favor)\s+)*(?:(?:esse|este|aquele|o|qual)\s+)?(?:e\s+)?(?:o\s+)?(?:valor|preco)(?:\s+(?:mesmo|correto|certo|errado|atual|anterior|final|total|exato|e|esta|seria))*$/.test(text);
+ const briefRecheck=check.test(text)&&commercial.test(prev)&&text.length<=100&&!namedItem&&!newRequest&&(
+  /^(?:(?:voce\s+)?(?:consegue|pode|poderia|da para|tem como)\s+)?(?:consultar|verificar|conferir|revisar|confirmar)\b/.test(text)&&(/(?:novamente|de novo|mais uma vez)\b/.test(text)||/^(?:(?:voce\s+)?(?:consegue|pode|poderia|da para|tem como)\s+)?(?:consultar|verificar|conferir|revisar|confirmar)(?:\s+(?:isso|o valor|o preco))?$/.test(text))||
+  /^(?:novamente|de novo|confere|confirma|verifica|esta certo|tem certeza|ta certo|e isso mesmo|esse valor mesmo)$/.test(text)
+ );
+ const review=!namedItem&&!newRequest&&((quoteRef&&check.test(text))||directPrice||briefRecheck||commercial.test(prev)&&commercial.test(text)&&/\b(?:esse|este|aquele|anterior)\s+(?:valor|preco)\b/.test(text));
  const financeOffer=/(?:encaminh\w*|transfer\w*|passar|pedir|solicitar).{0,120}financeir|financeir.{0,120}(?:confirm|revis|confer|negoci)|dados.{0,60}(?:corretos|certos)/.test(prev);
  const negotiation=/\b(?:desconto|parcel\w*|negoci\w*|fechar|contratar|contratacao|pagamento)\b/.test(text);
- const reviewIntent=proposalEnabled&&existing&&(review||yes&&financeOffer||negotiation&&sent);
+ const reviewIntent=proposalEnabled&&existing&&!newRequest&&!namedItem&&(review||yes&&financeOffer||negotiation&&sent&&(quoteRef||commercial.test(prev)));
  const result=(reply,sector=null)=>({reply,sector,...(proposalEnabled?{proposal:null}:{})});
  const inFinance=waiting==='FINANCEIRO';
  const financeRoute=waiting?(!inFinance&&proposalSent===true?'FINANCEIRO':null):'FINANCEIRO';
@@ -44,12 +53,12 @@ function conversationalTurn(history, preferences, existingProposal, proposalEnab
  if(image)return {kind:'image',latest,stale,result:result('Recebi a imagem. Não consigo visualizar o conteúdo por aqui; a equipe pode conferir a referência.')};
  if(reviewIntent){
   let reply;
-  if(stale)reply=(quoteContext.price_changed?'Conferi o cadastro: o valor da proposta foi alterado depois do envio. O valor anterior está desatualizado. ':'Conferi o cadastro: a proposta foi atualizada depois do envio. ')+financeText;
+  if(yes&&financeOffer)reply='Combinado. '+(inFinance?'Seu atendimento já está na fila do Financeiro.':financeText);
+  else if(stale)reply=(quoteContext.price_changed?'Conferi o cadastro: o valor da proposta foi alterado depois do envio. O valor anterior está desatualizado. ':'Conferi o cadastro: a proposta foi atualizada depois do envio. ')+financeText;
   else if(verified&&quoteContext.matches_current===true&&review&&quoteContext.price!==null&&quoteContext.price!==undefined&&Number.isFinite(Number(quoteContext.price))){
    const amount=new Intl.NumberFormat('pt-BR',{style:'currency',currency:'BRL'}).format(Number(quoteContext.price));
    reply='Conferi a proposta enviada: o investimento registrado é '+amount+'. '+financeText;
-  }else if(yes&&financeOffer)reply='Combinado. '+financeText;
-  else reply='Vou solicitar a conferência do orçamento atualizado antes de confirmar o valor. '+(inFinance?'Seu atendimento já está na fila do Financeiro.':financeRoute?'Vou encaminhar ao Financeiro.':'A equipe dará continuidade à conferência.');
+  }else reply='Vou solicitar a conferência do orçamento atualizado antes de confirmar o valor. '+(inFinance?'Seu atendimento já está na fila do Financeiro.':financeRoute?'Vou encaminhar ao Financeiro.':'A equipe dará continuidade à conferência.');
   return {kind:'quote_review',latest,stale,result:result(reply,financeRoute)};
  }
  if(close&&proposalEnabled&&existing&&!proposalSent)return {kind:'scope_complete',latest,stale,result:result(existingProposal.status==='DRAFT'?'Combinado! A proposta está registrada para conferência da equipe.':'Combinado! A equipe vai dar continuidade à sua proposta.')};
@@ -115,7 +124,10 @@ export async function generateReply({preferences,history,catalog,knowledge,memor
   if(turn.kind==='scope_complete'&&!proposal&&/(?:\?|mais algum|mais alguma|adicionar mais|outro detalhe|acrescentar)/i.test(answer.reply)){
    return {reply:turn.commercialContext?'Entendi, são esses os detalhes. A equipe pode conferir o projeto e preparar o orçamento.':'Entendi, combinado.',sector:turn.commercialContext&&!waiting?'SUPORTE':null,...(proposalEnabled?{proposal:null}:{})};
   }
-  if(hideOldMoney&&!proposal&&/R\$\s*[\d.,]+/i.test(answer.reply)){
+  const priceNumbers=s=>String(s??'').match(/R\$\s*[\d.,]+/gi)?.map(v=>v.replace(/[^\d,]/g,''))||[];
+  const oldAmounts=new Set(history.filter(x=>x.author_role!=='client').flatMap(x=>priceNumbers(x.body)).concat((Array.isArray(memory)?memory:[]).filter(x=>x.role!=='client').flatMap(x=>priceNumbers(x.message))));
+  const verifiedCatalogAmounts=new Set(products.filter(x=>x.price!==null&&x.price!==undefined&&Number.isFinite(Number(x.price))).flatMap(x=>priceNumbers(new Intl.NumberFormat('pt-BR',{style:'currency',currency:'BRL'}).format(Number(x.price)))));
+  if(hideOldMoney&&!proposal&&priceNumbers(answer.reply).some(v=>oldAmounts.has(v)&&!verifiedCatalogAmounts.has(v))){
    return {reply:'Preciso que a equipe confira a versão atual da proposta antes de confirmar o valor.',sector:waiting?null:'FINANCEIRO',...(proposalEnabled?{proposal:null}:{})};
   }
   return {reply:answer.reply.trim(),sector,...(proposalEnabled?{proposal}:{})};

@@ -79,3 +79,13 @@ test('old proposal prices are redacted from the model context after the proposal
   const data=JSON.parse(JSON.parse(opts.body).messages[1].content);assert.doesNotMatch(JSON.stringify(data),/15\.000/);assert.equal(data.proposal_context.verified_sent_price,null);return Response.json({choices:[{message:{content:'{"reply":"Podemos apresentar o site e seus recursos.","sector":null,"proposal":null}'}}]});
  }});assert.match(r.reply,/site/);
 });
+
+test('a new product price question is not diverted into the old quote',async()=>{
+ let called=false;
+ const r=await generateReply({...common,proposalEnabled:true,existingProposal:{id:'p',status:'PRICED'},quoteContext:{id:'p',sent:true,matches_current:false,price_changed:true},history:[{author_role:'client',body:'Qual o valor do Auto Pro?'},{author_role:'ai',body:'O valor de R$ 15.000,00 está na proposta.'}],catalog:[{kind:'product',name:'Auto Pro',price:120,description:'Software'}],fetcher:async()=>{called=true;return Response.json({choices:[{message:{content:'{"reply":"O Auto Pro custa R$ 120,00.","sector":null,"proposal":null}'}}]})}});
+ assert.equal(called,true);assert.match(r.reply,/Auto Pro custa/);assert.equal(r.sector,null);
+});
+test('a short confirmation after financial review does not repeat the disputed price',async()=>{
+ const r=await generateReply({...common,proposalEnabled:true,existingProposal:{id:'p',status:'PRICED'},quoteContext:{id:'p',sent:true,matches_current:false,price_changed:true},pendingSector:'FINANCEIRO',history:[{author_role:'client',body:'Isso'},{author_role:'ai',body:'O valor anterior está desatualizado. Seu atendimento está na fila do Financeiro para essa conferência.'}],fetcher:()=>{throw Error('unexpected model request')}});
+ assert.match(r.reply,/^Combinado/);assert.doesNotMatch(r.reply,/desatualizado|15\.000/);assert.equal(r.sector,null);
+});
