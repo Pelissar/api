@@ -1,0 +1,21 @@
+[build]
+  base = "panel"
+  command = "npm run build"
+  publish = "public"
+
+[build.environment]
+  # Public signature metadata and model name only; actual credentials remain scanned.
+  SECRETS_SCAN_OMIT_KEYS = "COEXY_WEBHOOK_SIGNATURE_HEADER,COEXY_WEBHOOK_SIGNATURE_FORMAT,OPENAI_MODEL"
+
+[functions]
+  directory = "functions"
+
+[[headers]]
+  for = "/*"
+  [headers.values]
+    Content-Security-Policy = "default-src 'self'; script-src 'self'; style-src 'self'; connect-src 'self' https://zbqyqdabnsgptgnffoum.supabase.co; img-src 'self' data: blob:; object-src 'none'; base-uri 'none'; frame-src 'self'; frame-ancestors 'self'; form-action 'self'"
+    X-Content-Type-Options = "nosniff"
+    Referrer-Policy = "no-referrer"
+    X-Frame-Options = "SAMEORIGIN"
+    Permissions-Policy = "camera=(), microphone=(), geolocation=()"
+    Cache-Control = "no-cache"
