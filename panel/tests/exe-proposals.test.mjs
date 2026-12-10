@@ -53,3 +53,29 @@ test('historical memory is bounded context and never becomes a new instruction o
  }});
  assert.equal(result.reply,'Entendi.');
 });
+
+test('a greeting never repeats an outdated proposal even when the client is in finance',async()=>{
+ const r=await generateReply({...common,history:[{author_role:'client',body:'Olá'},{author_role:'ai',body:'O valor de R$ 15.000,00 está na proposta.'}],pendingSector:'FINANCEIRO',proposalEnabled:true,existingProposal:{id:'p',status:'PRICED'},quoteContext:{id:'p',sent:true,matches_current:false,price_changed:true},fetcher:()=>{throw Error('greeting should be handled locally')}});
+ assert.match(r.reply,/^Olá!/);assert.doesNotMatch(r.reply,/valor|proposta|15\.000/);assert.equal(r.sector,null);
+});
+test('rechecking a changed quote consults its version instead of repeating an old price',async()=>{
+ const r=await generateReply({...common,history:[{author_role:'client',body:'Novamente'},{author_role:'client',body:'Consegue consultar no ante'},{author_role:'ai',body:'O valor de R$ 15.000,00 está na proposta.'}],pendingSector:'FINANCEIRO',proposalEnabled:true,existingProposal:{id:'p',status:'PRICED'},quoteContext:{id:'p',sent:true,matches_current:false,price_changed:true},fetcher:()=>{throw Error('quote verification should be handled locally')}});
+ assert.match(r.reply,/alterado depois do envio/);assert.doesNotMatch(r.reply,/15\.000|1\.500/);assert.equal(r.sector,null);
+});
+test('a confirmed current sent quote can state the verified amount but never an unsent price',async()=>{
+ const r=await generateReply({...common,history:[{author_role:'client',body:'Esse valor mesmo?'}],proposalEnabled:true,proposalSent:true,existingProposal:{id:'p',status:'PRICED'},quoteContext:{id:'p',sent:true,matches_current:true,price:1500},fetcher:()=>{throw Error('verified quote should be handled locally')}});
+ assert.match(r.reply,/1\.500,00/);assert.equal(r.sector,'FINANCEIRO');
+});
+test('image placeholders do not claim visual analysis',async()=>{
+ const r=await generateReply({...common,history:[{author_role:'client',body:'[Imagem]'}],fetcher:()=>{throw Error('image placeholder must not pretend to be visual input')}});
+ assert.match(r.reply,/Não consigo visualizar/);
+});
+test('a closing scope answer cannot be followed by another generic detail question',async()=>{
+ const r=await generateReply({...common,proposalEnabled:true,history:[{author_role:'client',body:'Somente'},{author_role:'ai',body:'Quer adicionar mais detalhes à proposta?'},{author_role:'client',body:'Quero um site com WhatsApp'}],fetcher:async()=>Response.json({choices:[{message:{content:'{"reply":"Quer acrescentar mais alguma coisa?","sector":null,"proposal":null}'}}]})});
+ assert.doesNotMatch(r.reply,/\?/);assert.equal(r.sector,'SUPORTE');
+});
+test('old proposal prices are redacted from the model context after the proposal changes',async()=>{
+ const r=await generateReply({...common,proposalEnabled:true,existingProposal:{id:'p',status:'PRICED'},quoteContext:{id:'p',sent:true,matches_current:false,price_changed:true},history:[{author_role:'client',body:'Quero saber como funciona o site'},{author_role:'ai',body:'Investimento: R$ 15.000,00'}],memory:[{role:'ai',message:'R$ 15.000,00'}],fetcher:async(_url,opts)=>{
+  const data=JSON.parse(JSON.parse(opts.body).messages[1].content);assert.doesNotMatch(JSON.stringify(data),/15\.000/);assert.equal(data.proposal_context.verified_sent_price,null);return Response.json({choices:[{message:{content:'{"reply":"Podemos apresentar o site e seus recursos.","sector":null,"proposal":null}'}}]});
+ }});assert.match(r.reply,/site/);
+});
