@@ -114,3 +114,10 @@ test('only private management renders integrations and corporate admin can edit 
  assert.match(app,/Nova senha \(opcional\)/);
  assert.match(app,/email:mail\.value\.trim\(\)\.toLowerCase\(\)/);
 });
+
+test('learning review stays inside company knowledge and requires explicit review',()=>{
+ assert.match(app,/if\(isAdmin\(\)\)await learningReview\(p\)/);
+ assert.match(app,/rpc\('exe_learning_review',\{p_action:'approve'/);
+ assert.match(app,/if\(!reviewed.checked\)/);
+ assert.ok(!management.includes('exe_learning_review'));
+});

@@ -43,7 +43,10 @@ export default async function handler(req){
     list('luiza_knowledge',{select:'title,content',tenant_id:'eq.'+actor.tenant_id,active:'eq.true',order:'updated_at.desc',limit:'200'},credential,options)
   ]);
   if(!history.length||auto&&history[0].id!==source)return reply(200,{state:'skipped'});
-  const {reply:generated,sector}=await generateReply({preferences,history,catalog,knowledge,channel:thread?.channel||'web',pendingSector:auto&&thread?.status==='TRANSFERRED'?thread.sector:null,key});
+  // Only retrieve the authorized conversation after the existing ownership checks.
+  // Memory must never prevent a reply; service access is not exposed to the browser.
+  const memory=!preview&&thread&&service?.trim()?await call('/rest/v1/rpc/exe_recall_context',service,{apiKey:service,bearer:service,method:'POST',body:{p_thread:thread.id,p_tenant:actor.tenant_id,p_query:String(history.find(m=>m.author_role==='client')?.body||'').slice(0,1600),p_exclude:history.map(m=>m.id).filter(Boolean)}}).catch(()=>[]):[];
+  const {reply:generated,sector}=await generateReply({preferences,history,catalog,knowledge,memory,channel:thread?.channel||'web',pendingSector:auto&&thread?.status==='TRANSFERRED'?thread.sector:null,key});
   if(!auto)return reply(200,{reply:generated,sector});
   const saved=await call('/rest/v1/rpc/luiza_ai_finish',service,{...options,method:'POST',body:{p_thread:thread.id,p_source:source,p_body:generated,p_sector:sector}});
   return reply(200,{state:saved?'replied':'skipped'});

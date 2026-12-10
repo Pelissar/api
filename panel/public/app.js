@@ -426,7 +426,47 @@ async function catalog(p,kind){const rows=await list('luiza_catalog',{select:'*'
 function editor(x){clear(formArea);const b=box(formArea,x?'Editar cadastro':'Novo cadastro');const f=add(b,'form',null,'formgrid');const name=field(f,'Nome','text',x?.name),sku=field(f,'Código / SKU','text',x?.sku),category=field(f,'Categoria','text',x?.category),price=field(f,'Preço em R$ (vazio = sob consulta)','number',x?.price);price.min=0;price.step='0.01';name.required=true;name.maxLength=160;const desc=field(f,'Descrição comercial','textarea',x?.description,true),details=field(f,'Função, características e orientações','textarea',x?.details,true);const stock=kind==='product'?field(f,'Quantidade em estoque (vazio = não informado)','number',x?.stock):null;if(stock){stock.min=0;stock.step=1}const lead=field(f,'Prazo / disponibilidade','text',x?.lead_time),sector=select(f,'Setor responsável',sectorsList,x?.sector||'SUPORTE');const active=check(f,'Cadastro ativo',x?.active??true);const a=add(f,'div',null,'actions wide');const save=add(a,'button','Salvar cadastro','primary');save.type='submit';btn(a,'Cancelar',()=>clear(formArea));const out=add(f,'p','','statusline wide');f.onsubmit=async e=>{e.preventDefault();save.disabled=true;try{const data={tenant_id:me.tenant_id,kind,name:name.value.trim(),sku:sku.value.trim(),category:category.value.trim(),price:price.value===''?null:Number(price.value),description:desc.value,details:details.value,stock:stock&&stock.value!==''?Number(stock.value):null,lead_time:lead.value,sector:sector.value,active:active.checked,updated_at:new Date().toISOString()};await write('luiza_catalog',x?'PATCH':'POST',x?{id:'eq.'+x.id,...scope()}:null,data);await render()}catch(e){out.textContent=error(e)}finally{save.disabled=false}};formArea.scrollIntoView({behavior:'smooth',block:'nearest'})}}
 async function stock(p){const [products,moves]=await Promise.all([list('luiza_catalog',{select:'id,name,sku,stock,active',...scope(),kind:'eq.product',order:'name.asc',limit:'500'}),list('luiza_stock_history',{select:'id,product_id,actor_name,previous_stock,new_stock,created_at',...scope(),order:'created_at.desc',limit:'100'})]);const b=box(p,'Estoque atual','Atualize a quantidade real. Cada alteração é registrada no histórico.');table(b,['Produto','Código','Quantidade',''],products,(r,x)=>{cell(r,x.name);cell(r,x.sku||'—');const c=cell(r,'');const n=add(c,'input');n.type='number';n.min=0;n.step=1;n.value=x.stock??'';n.setAttribute('aria-label','Estoque de '+x.name);btn(cell(r,''),'Salvar',async e=>{const z=e.currentTarget;z.disabled=true;try{await write('luiza_catalog','PATCH',{id:'eq.'+x.id,...scope()},{stock:n.value===''?null:Number(n.value),updated_at:new Date().toISOString()});await render()}catch(e){note(error(e))}finally{z.disabled=false}})});const names=new Map(products.map(x=>[x.id,x.name]));const h=box(p,'Últimas movimentações','Histórico gravado automaticamente pelo banco.');table(h,['Produto','Anterior','Novo','Responsável','Data'],moves,(r,x)=>{cell(r,names.get(x.product_id)||x.product_id);cell(r,x.previous_stock??'—');cell(r,x.new_stock??'—');cell(r,x.actor_name);cell(r,dt(x.created_at))})}
 async function knowledge(p){const rows=await list('luiza_knowledge',{select:'*',...scope(),order:'updated_at.desc',limit:'300'});const b=box(p,'Conhecimento da empresa','Políticas, perguntas frequentes, regras e instruções comerciais verificadas. Não cadastre senhas nem chaves.');const editor=add(p,'div');if(isAdmin())btn(b,'+ Nova informação',()=>edit(null),'primary');if(!rows.length)empty(b,'Ainda não existem informações cadastradas.');for(const x of rows){const c=add(b,'div',null,'row'),d=add(c,'div');add(d,'strong',x.title);add(d,'p',x.content,'text-wrap');badge(d,x.active?'Ativo':'Inativo',x.active?'':'neutral');if(isAdmin())btn(c,'Editar',()=>edit(x))}
+if(isAdmin())await learningReview(p);
 function edit(x){clear(editor);const c=box(editor,x?'Editar informação':'Nova informação');const f=add(c,'form',null,'formgrid');const title=field(f,'Título','text',x?.title,true),body=field(f,'Conteúdo','textarea',x?.content,true),active=check(f,'Disponível para o assistente',x?.active??true);title.required=body.required=true;title.maxLength=180;body.maxLength=12000;const a=add(f,'div',null,'actions wide'),save=add(a,'button','Salvar informação','primary');save.type='submit';btn(a,'Cancelar',()=>clear(editor));f.onsubmit=async e=>{e.preventDefault();save.disabled=true;try{await write('luiza_knowledge',x?'PATCH':'POST',x?{id:'eq.'+x.id,...scope()}:null,{tenant_id:me.tenant_id,title:title.value.trim(),content:body.value.trim(),active:active.checked,updated_at:new Date().toISOString()});await render()}catch(e){note(error(e))}finally{save.disabled=false}};editor.scrollIntoView({behavior:'smooth'})}}
+async function learningReview(p){
+ const b=box(p,'Aprendizado contínuo','A memória da conversa é recuperada automaticamente. Respostas humanas podem virar conhecimento da empresa somente após revisão do administrador. Não inclua informações pessoais, senhas, dados de pagamento ou preços desatualizados.');
+ const results=add(b,'div'),editor=add(p,'div');
+ const button=btn(b,'Atualizar aprendizados',load,'secondary');
+ async function load(){
+  button.disabled=true;clear(results);
+  try{
+   const data=await rpc('exe_learning_review',{p_action:'list'});
+   if(!data||!Array.isArray(data.items))throw Error('Não foi possível consultar os aprendizados.');
+   const stats=add(results,'div',null,'grid');
+   const pending=add(stats,'div',null,'card');add(pending,'small','Aguardando revisão');add(pending,'div',String(data.pending_count||0),'metric');
+   const approved=add(stats,'div',null,'card');add(approved,'small','Aprendizados aprovados');add(approved,'div',String(data.approved_count||0),'metric');
+   if(!data.items.length){empty(results,'Nenhuma sugestão pendente. Respostas de funcionários serão registradas automaticamente.');return;}
+   for(const item of data.items){
+    const c=box(results,'Sugestão de conhecimento','Exemplo de uma conversa desta empresa. Os textos abaixo são evidências privadas e não entram automaticamente na base compartilhada.');
+    add(c,'strong','Pergunta do cliente');add(c,'p',item.question,'text-wrap');
+    add(c,'strong','Resposta do atendente');add(c,'p',item.answer,'text-wrap');
+    add(c,'small',dt(item.created_at),'sub');const actions=add(c,'div',null,'actions');
+    btn(actions,'Revisar e aprovar',()=>edit(item),'primary');
+    btn(actions,'Descartar sugestão',async e=>{if(!confirm('Descartar este aprendizado? A conversa original será preservada.'))return;const x=e.currentTarget;x.disabled=true;try{const result=await rpc('exe_learning_review',{p_action:'reject',p_id:item.id});if(!result?.saved)throw Error('Alteração não confirmada.');clear(editor);await load();note('Sugestão descartada.')}catch(err){note(error(err))}finally{x.disabled=false}},'ghost');
+   }
+  }catch(err){add(results,'p',error(err),'error')}finally{button.disabled=false}
+ }
+ function edit(item){
+  clear(editor);const c=box(editor,'Transformar atendimento em conhecimento','Escreva uma resposta geral, válida para futuros atendimentos. Não copie dados de identificação, segredos, informações privadas ou acordos individuais do cliente.');
+  const f=add(c,'form',null,'formgrid');
+  const title=field(f,'Título da informação','text','',true),content=field(f,'Conhecimento revisado','textarea','',true);
+  title.required=content.required=true;title.minLength=2;title.maxLength=180;content.maxLength=4000;
+  const reviewed=check(f,'Confirmei que a informação está correta, atualizada e pode ser usada em outras conversas da minha empresa.',false);
+  const actions=add(f,'div',null,'actions wide'),save=add(actions,'button','Aprovar aprendizado','primary');save.type='submit';btn(actions,'Cancelar',()=>clear(editor),'ghost');
+  f.onsubmit=async e=>{e.preventDefault();if(!reviewed.checked){note('Confirme a revisão do conhecimento.');return;}save.disabled=true;try{
+   const result=await rpc('exe_learning_review',{p_action:'approve',p_id:item.id,p_title:title.value.trim(),p_content:content.value.trim()});
+   if(!result?.saved)throw Error('Aprendizado não confirmado.');clear(editor);await render();note('Aprendizado aprovado e disponível na base de conhecimento.');
+  }catch(err){note(error(err))}finally{save.disabled=false}};
+  editor.scrollIntoView({behavior:'smooth',block:'start'});
+ }
+ await load();
+}
+
 async function sectors(p){const rows=await list('luiza_sectors',{select:'code,label,description',...scope(),order:'code.asc'});const g=add(p,'div',null,'grid');for(const x of rows){const n=await count('luiza_threads',{...scope(),sector:'eq.'+x.code,status:'in.(NEW,OPEN,WAITING,TRANSFERRED)'});const c=add(g,'div',null,'card');add(c,'span',null,'metric-icon').append(icon(x.code==='ATENDIMENTO'?'luiza':'sectors'));add(c,'h2',x.label);add(c,'p',x.description);add(c,'div',n,'metric');add(c,'small','Atendimentos não encerrados')}add(p,'p','Os setores são cadastrados no banco e as permissões são aplicadas no servidor.','notice')}
 // Management permissions are validated by the server on every request, not by this UI flag.
 async function accountApi(action,data={}){

@@ -36,8 +36,13 @@ export async function runQueue({env=process.env,fetcher=fetch}={}){
    if(!available||!prefs[0]?.ai_enabled||!prefs[0]?.auto_whatsapp_enabled||hist.find(m=>m.author_role==='client'&&m.wa_origin!=='history')?.id!==j.source_id){
     await rpc('luiza_wa_prepare',{p_id:j.id,p_lease:j.lease,p_body:null,p_handoff:null});return {state:'cancelled'};
    }
-   const phone=String(t.phone||'').replace(/\D/g,'');const profile=phone?(await list('exe_customers',{select:'full_name,person_type,company_name,trade_name,email,city,state,document,postal_code,address',tenant_id:'eq.'+j.tenant_id,phone:'eq.'+phone,limit:'1'}))[0]||null:null;
-   const answer=await generateReply({proposalSent:j.proposal_sent===true,customerProfile:profile,preferences:prefs[0],history:hist,catalog,knowledge,channel:'whatsapp',pendingSector:waiting?t.sector:null,proposalEnabled:true,existingProposal:proposals[0]||null,key,model:env.OPENAI_MODEL||'gpt-4o-mini',fetcher});
+   const phone=String(t.phone||'').replace(/\D/g,'');
+   const latestClient=hist.find(m=>m.author_role==='client'&&m.wa_origin!=='history');
+   const [profile,memory]=await Promise.all([
+    phone?list('exe_customers',{select:'full_name,person_type,company_name,trade_name,email,city,state,document,postal_code,address',tenant_id:'eq.'+j.tenant_id,phone:'eq.'+phone,limit:'1'}).then(rows=>rows[0]||null):Promise.resolve(null),
+    rpc('exe_recall_context',{p_thread:j.thread_id,p_tenant:j.tenant_id,p_query:String(latestClient?.body||'').slice(0,1600),p_exclude:hist.map(m=>m.id).filter(Boolean)}).catch(()=>[])
+   ]);
+   const answer=await generateReply({proposalSent:j.proposal_sent===true,customerProfile:profile,preferences:prefs[0],history:hist,catalog,knowledge,memory,channel:'whatsapp',pendingSector:waiting?t.sector:null,proposalEnabled:true,existingProposal:proposals[0]||null,key,model:env.OPENAI_MODEL||'gpt-4o-mini',fetcher});
    body=answer.reply;handoff=answer.sector;proposal=answer.proposal;
   }
   const prepared=proposal?await rpc('luiza_wa_prepare_proposal',{p_id:j.id,p_lease:j.lease,p_proposal:proposal}):await rpc('luiza_wa_prepare',{p_id:j.id,p_lease:j.lease,p_body:body??null,p_handoff:handoff??null});
