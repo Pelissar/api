@@ -1,0 +1,37 @@
+name: EXE V5 - Validacao Node
+on:
+  push:
+    branches: ["enterprise/v5-integration"]
+  workflow_dispatch:
+permissions:
+  contents: read
+concurrency:
+  group: exe-v5-validation
+  cancel-in-progress: true
+jobs:
+  validate:
+    if: github.ref == 'refs/heads/enterprise/v5-integration'
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - name: Archive reviewed source
+        run: |
+          git archive --format=zip --prefix=api-26d50d4b9d2dbfb3797a5ed181d201cdff11bee0/ -o "$RUNNER_TEMP/exe-reviewed-base.zip" 26d50d4b9d2dbfb3797a5ed181d201cdff11bee0
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        with:
+          name: exe-v5-reviewed-source
+          path: ${{ runner.temp }}/exe-reviewed-base.zip
+          retention-days: 3
+          if-no-files-found: error
+      - name: Validate Node version
+        run: node -e "if (Number(process.versions.node.split('.')[0]) < 20) process.exit(1)"
+      - name: Compile and run regression tests
+        working-directory: panel
+        env:
+          CI: "true"
+          npm_config_offline: "true"
+        run: npm run build
