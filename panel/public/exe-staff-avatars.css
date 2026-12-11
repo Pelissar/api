@@ -1,0 +1,17 @@
+/* Internal photos — use the palette of the signed-in operations panel. */
+.exe-staff-avatar{display:inline-grid;place-items:center;flex:none;width:26px;height:26px;overflow:hidden;border-radius:50%;background:var(--accent-bg);color:var(--accent);border:1px solid var(--line);font-size:10px;font-weight:750;line-height:1}
+.exe-staff-avatar img{display:block;width:100%;height:100%;object-fit:cover}
+.exe-staff-avatar-large{width:84px;height:84px;font-size:26px}
+.exe-staff-person{display:inline-flex;align-items:center;gap:7px;min-width:0;max-width:100%;font-weight:600}
+.exe-staff-name{min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.thread-meta .exe-staff-person{flex:1;min-width:0;max-width:calc(100% - 45px);font-size:11px}
+.thread-meta .exe-staff-avatar{width:22px;height:22px;font-size:9px}
+.chat-head-info .exe-staff-person{margin-top:5px;font-size:12px;color:var(--text)}
+.chat-head-info .exe-staff-avatar{width:24px;height:24px}
+.profile>.exe-staff-avatar{width:38px;height:38px;font-size:13px}
+.exe-staff-photo-line{display:flex;align-items:flex-start;gap:19px;flex-wrap:wrap;margin-top:18px}
+.exe-staff-photo-controls{flex:1;min-width:min(100%,240px);display:grid;gap:12px}
+.exe-staff-photo-controls input[type=file]{padding:8px;max-width:100%;min-height:44px}
+.exe-staff-photo-controls .actions{flex-wrap:wrap}
+.exe-staff-photo-controls .statusline{margin:0;font-size:12px}
+@media(max-width:520px){.exe-staff-photo-line{gap:13px}.exe-staff-photo-controls{flex-basis:100%}}
