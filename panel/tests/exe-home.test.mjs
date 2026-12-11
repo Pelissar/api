@@ -17,7 +17,7 @@ test('administration has no operation renderer or data requests',()=>{
 });
 test('product preview uses real compiled application without network access',()=>{
  const demo=fs.readFileSync('public/demo.html','utf8'),script=fs.readFileSync('public/demo-app.js','utf8');
- assert.match(home,/id="product-demo"/);assert.match(home,/sandbox="allow-scripts"/);assert.ok(!home.includes('exe-atendimento-photo.svg'));assert.ok(demo.includes("connect-src 'none'"));assert.ok(!script.includes('supabase.co'));assert.ok(!script.includes('sb_publishable_'));assert.match(script,/async function dashboard\(p\)/);assert.match(script,/async function proposalsPage\(p\)/);assert.ok(!script.includes('provision_company'));
+ assert.match(home,/id="product-demo"/);assert.match(home,/sandbox="allow-scripts"/);assert.ok(!home.includes('exe-atendimento-photo.svg'));assert.ok(demo.includes("connect-src 'none'"));assert.ok(!script.includes('supabase.co'));assert.ok(!script.includes('sb_publishable_'));assert.match(script,/async function dashboard\(p,revision=rev\)/);assert.match(script,/async function proposalsPage\(p\)/);assert.ok(!script.includes('provision_company'));
 });
 
 

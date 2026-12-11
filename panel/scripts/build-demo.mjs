@@ -14,7 +14,7 @@ assert.ok(nav.includes("if(!demoViews.includes(v))"),'View guard not inserted');
 const body=[
  "'use strict';\nconst demoViews="+JSON.stringify(views)+";\n",
  section('const $=','async function request('),
- fixture,nav,
+ fixture,'function clearReferenceReads(){}\n',nav,
  section('async function chat(p,history,revision){','async function catalog(p,kind)'),
  "\nme=demoIdentity;currentCompanyName='Empresa demonstrativa';assistantName='Assistente';assistantTitle='Atendimento';$('login').remove();$('shell').hidden=false;const start=new URLSearchParams(location.search).get('view');const route=demoViews.includes(start)?start:'dashboard';go(route,route==='chat'?'demo-t1':null,true);\n"
 ].join('\n');
