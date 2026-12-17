@@ -1,3 +1,5 @@
+import {processAttachment,attachmentKind,attachmentFallback} from './exe-multimedia.mjs';
+import {createWebResearch,publicQuery} from './exe-web-search.mjs';
 import {contextQuery} from './exe-context.mjs';
 import {generateReply} from './luiza-engine.mjs';
 import {fetchImage} from './wa-media.mjs';
@@ -63,18 +65,30 @@ export async function runQueue({env=process.env,fetcher=fetch,channels:providedC
    }
    const phone=String(t.phone||'').replace(/\D/g,'');
    const latestClient=hist.find(m=>m.author_role==='client'&&m.wa_origin!=='history');
-   const topic=contextQuery({latest:[latestClient],history:hist});
-   const recallQuery=topic.secondary.length?topic.secondary.join(' '):String(latestClient?.body||'');
-   const [profile,memory,quoteContext,imageInput]=await Promise.all([
-    phone?list('exe_customers',{select:'full_name,person_type,company_name,trade_name,email,city,state,document,postal_code,address',tenant_id:'eq.'+j.tenant_id,phone:'eq.'+phone,limit:'1'}).then(rows=>rows[0]||null):Promise.resolve(null),
-    rpc('exe_recall_context',{p_thread:j.thread_id,p_tenant:j.tenant_id,p_query:recallQuery.slice(0,1600),p_exclude:hist.map(m=>m.id).filter(Boolean)}).catch(()=>[]),
-    rpc('exe_quote_context',{p_thread:j.thread_id,p_tenant:j.tenant_id,p_source:j.source_id}).catch(()=>null),
-    prefs[0].media_analysis_enabled===true?recentImageInput(hist,t.wa_phone_number_id,channels,fetcher):Promise.resolve(null)
-   ]);
-   if(quoteContext?.id&&quoteContext.id!==proposals[0]?.id)throw Error('proposal_context_changed');
-   const replyOptions={proposalSent:j.proposal_sent===true&&quoteContext?.matches_current===true,customerProfile:profile,preferences:prefs[0],history:hist,catalog,knowledge,memory,channel:'whatsapp',pendingSector:waiting?t.sector:null,proposalEnabled:true,existingProposal:proposals[0]?{...proposals[0],multiple:proposals.length>1}:null,quoteContext,key,model:env.OPENAI_MODEL||'gpt-4o-mini',fetcher};
-   let answer;
-   try{answer=await generateReply({...replyOptions,imageInput})}catch(e){if(!imageInput||!/^openai_http_(400|413|415|422)$/.test(String(e?.message)))throw e;answer=await generateReply(replyOptions);}
+   const pref=prefs[0], marker=attachmentKind(latestClient);
+   let answer,attachment=null;
+   if(publicQuery(latestClient.body).requested){
+    const search=createWebResearch({job:j,tenantId:j.tenant_id,enabled:pref.wa_search_limit>0,channel:'whatsapp',rpc,key,fetcher});
+    answer=await search(latestClient.body,{maxChars:pref.max_reply_chars});
+   }else if(marker){
+    const enabled=marker==='audio'?pref.wa_audio_limit>0:pref.wa_pdf_limit>0;
+    const result=await processAttachment({enabled,job:j,message:latestClient,phoneNumberId:t.wa_phone_number_id,channels,rpc,key,fetcher});
+    if(result.state==='ready')attachment=result.context;
+    else answer={proposal:null,sector:null,reply:'Recebi seu anexo, mas não consegui analisar o conteúdo. Pode enviar os detalhes por texto ou pedir para falar com a equipe?'};
+   }
+   if(!answer){
+    const topic=contextQuery({latest:[latestClient],history:hist});
+    const recallQuery=topic.secondary.length?topic.secondary.join(' '):String(latestClient?.body||'');
+    const [profile,memory,quoteContext,imageInput]=await Promise.all([
+     !attachment&&phone?list('exe_customers',{select:'full_name,person_type,company_name,trade_name,email,city,state,document,postal_code,address',tenant_id:'eq.'+j.tenant_id,phone:'eq.'+phone,limit:'1'}).then(rows=>rows[0]||null):Promise.resolve(null),
+     attachment?[]:rpc('exe_recall_context',{p_thread:j.thread_id,p_tenant:j.tenant_id,p_query:recallQuery.slice(0,1600),p_exclude:hist.map(m=>m.id).filter(Boolean)}).catch(()=>[]),
+     attachment?null:rpc('exe_quote_context',{p_thread:j.thread_id,p_tenant:j.tenant_id,p_source:j.source_id}).catch(()=>null),
+     !attachment&&prefs[0].media_analysis_enabled===true?recentImageInput(hist,t.wa_phone_number_id,channels,fetcher):Promise.resolve(null)
+    ]);
+    if(quoteContext?.id&&quoteContext.id!==proposals[0]?.id)throw Error('proposal_context_changed');
+    const replyOptions={attachment,proposalSent:j.proposal_sent===true&&quoteContext?.matches_current===true,customerProfile:attachment?null:profile,preferences:prefs[0],history:attachment?[latestClient]:hist,catalog,knowledge,memory,channel:'whatsapp',pendingSector:waiting?t.sector:null,proposalEnabled:!attachment,existingProposal:!attachment&&proposals[0]?{...proposals[0],multiple:proposals.length>1}:null,quoteContext,key,model:env.OPENAI_MODEL||'gpt-4o-mini',fetcher};
+    try{answer=await generateReply({...replyOptions,imageInput})}catch(e){if(attachment){answer=attachmentFallback(waiting)}else if(!imageInput||!/^openai_http_(400|413|415|422)$/.test(String(e?.message)))throw e;else answer=await generateReply(replyOptions);}
+   }
    body=answer.reply;handoff=answer.sector;proposal=answer.proposal;
   }
   const prepared=proposal?await rpc('luiza_wa_prepare_proposal',{p_id:j.id,p_lease:j.lease,p_proposal:proposal}):await rpc('luiza_wa_prepare',{p_id:j.id,p_lease:j.lease,p_body:body??null,p_handoff:handoff??null});

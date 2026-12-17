@@ -1,3 +1,4 @@
+import {mediaReference} from './exe-multimedia.mjs';
 import {createHmac,timingSafeEqual,createHash} from 'node:crypto';
 export const MAX_BODY=2097152;
 const DB='https://zbqyqdabnsgptgnffoum.supabase.co';
@@ -59,7 +60,7 @@ export function parseMeta(payload){
     const body=bodyText(m);if(!body)throw Error('message');
     let provider_at=null;
     if(m.timestamp!=null){const t=String(m.timestamp);if(!/^\d{1,12}$/.test(t))throw Error('timestamp');const d=new Date(Number(t)*1000);if(!Number.isFinite(d.getTime()))throw Error('timestamp');provider_at=d.toISOString()}
-    items.push({phone_number_id:pn,provider_message_id:m.id,phone:m.from,customer_name:contacts.get(m.from)||m.from,body,provider_at,...imageReference(m)});
+    items.push({phone_number_id:pn,provider_message_id:m.id,phone:m.from,customer_name:contacts.get(m.from)||m.from,body,provider_at,...imageReference(m),...mediaReference(m)});
    }
   }
  }
@@ -136,7 +137,7 @@ export async function handleWebhook(req,{env=process.env,fetcher=fetch}={}){
  };
  try{
   const [live,aux]=await Promise.all([
-   parsed.items.length?rpc('luiza_coexy_ingest',{p_items:parsed.items}):{accepted:0,duplicates:0,ignored:0},
+   parsed.items.length?rpc(parsed.items.some(i=>i.exe_media_id)?'exe_v5_media_ingest':'luiza_coexy_ingest',{p_items:parsed.items}):{accepted:0,duplicates:0,ignored:0},
    extra.history.length||extra.events.length||extra.statuses.length?rpc('luiza_coexy_aux',{p_history:extra.history,p_events:extra.events,p_statuses:extra.statuses}):{history:0,events:0,statuses:0,aux_ignored:0}
   ]);
   if(!live||!['accepted','duplicates','ignored'].every(k=>Number.isInteger(live[k])&&live[k]>=0)||live.accepted+live.duplicates+live.ignored!==parsed.items.length||!aux||!['history','events','statuses','aux_ignored'].every(k=>Number.isInteger(aux[k])&&aux[k]>=0))return json(503,{error:'database_confirmation_missing'});
