@@ -27,7 +27,7 @@ export default async function handler(req,context) {
         aux_ignored: count(result.aux_ignored)
       };
       console.info(JSON.stringify(record));
-      if(response.ok&&record.received>0&&sendingEnabled()&&typeof context?.waitUntil==='function')context.waitUntil(observeQueueDrain('webhook',async()=>{await new Promise(resolve=>setTimeout(resolve,2300));await drainQueue()}));
+      if(response.ok&&record.received>0&&sendingEnabled()&&typeof context?.waitUntil==='function')context.waitUntil(observeQueueDrain('webhook',async()=>{await drainQueue(3,{readyDelayMs:4400})}));
     } catch {
       console.info(JSON.stringify({component:'coexy-webhook',status:response.status,reason:'response_summary_unavailable'}));
     }

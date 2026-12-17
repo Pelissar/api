@@ -180,6 +180,8 @@ async function integrationsPage(p){
    info(overview,'Falhas registradas',String(data.queue?.failed||0),'neutral');
    if(data.worker?.last_run_at)add(overview,'p','Última execução: '+dt(data.worker.last_run_at),'sub');
    if(data.worker?.last_reason)add(overview,'p','Diagnóstico do processador: '+data.worker.last_reason,'sub');
+   if(data.worker?.last_reason==='management_http_402')add(overview,'p','A Coexy recusou a operação (HTTP 402). Confira saldo, assinatura ou limite no provedor. A fila será retomada automaticamente quando a conexão voltar.','error');
+   else if(data.worker?.last_state==='unavailable')add(overview,'p','Integração temporariamente indisponível; novas tentativas são feitas automaticamente.','error');
    const diagnosis=box(area,'Diagnóstico de conexões','Consultas somente leitura à OpenAI, ao Supabase e à Coexy, utilizando as credenciais reais do processador. Não envia mensagens.');
    const result=add(diagnosis,'div');
    btn(diagnosis,'Testar conexões',async e=>{const b=e.currentTarget;b.disabled=true;clear(result);add(result,'p','Verificando APIs…','sub');try{

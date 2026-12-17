@@ -26,7 +26,7 @@ export async function recentImageInput(history,phoneNumberId,channels,fetcher=fe
  }catch{return null;}
 }
 const say=(state,reason)=>console.info(JSON.stringify({component:'luiza-whatsapp-worker',state,reason}));
-export async function runQueue({env=process.env,fetcher=fetch}={}){
+export async function runQueue({env=process.env,fetcher=fetch,channels:providedChannels}={}){
  if(!sendingEnabled(env))return {state:'disabled'};
  const service=env.SUPABASE_SERVICE_ROLE_KEY?.trim();
  if(!service||!env.COEXY_API_KEY?.trim())return {state:'not_configured',reason:'missing_coexy_or_service_key'};
@@ -38,7 +38,7 @@ export async function runQueue({env=process.env,fetcher=fetch}={}){
  const rpc=(name,body)=>db('/rest/v1/rpc/'+name,body);
  const list=(name,params)=>db('/rest/v1/'+name+'?'+new URLSearchParams(params));
  let channels;
- try{channels=await readChannels(env.COEXY_API_KEY,fetcher)}catch(e){const reason=safeReason(e);say('unavailable',reason);return {state:'unavailable',reason}}
+ try{channels=providedChannels??await readChannels(env.COEXY_API_KEY,fetcher)}catch(e){const reason=safeReason(e);say('unavailable',reason);return {state:'unavailable',reason}}
  let j;
  try{j=await rpc('luiza_wa_claim',{});if(!j)return {state:'empty'}}catch(e){say('unavailable',safeReason(e));return {state:'unavailable'}}
  const finish=(provider,error,retry)=>rpc('luiza_wa_finish',{p_id:j.id,p_lease:j.lease,p_provider_id:provider,p_error:error,p_retry:retry});
@@ -88,4 +88,21 @@ export async function runQueue({env=process.env,fetcher=fetch}={}){
   say('unconfirmed',reason);return {state:'unconfirmed',reason};
  }
 }
-export async function drainQueue(max=3){for(let n=0;n<max;n++){const r=await runQueue();if(!['accepted','cancelled'].includes(r.state))break}}
+// One authenticated channel lookup per bounded batch. The database leases lock each
+// conversation, so concurrent workers cannot claim two active jobs for one thread.
+export async function runQueueBatch({env=process.env,fetcher=fetch,max=3,readyDelayMs=0}={}){
+ if(!sendingEnabled(env))return {state:'disabled'};
+ if(!env.SUPABASE_SERVICE_ROLE_KEY?.trim()||!env.COEXY_API_KEY?.trim())return {state:'not_configured',reason:'missing_coexy_or_service_key'};
+ const concurrency=Math.max(1,Math.min(3,Number.isFinite(max)?Math.floor(max):3));
+ const readyAt=Date.now()+Math.max(0,Math.min(4400,Number(readyDelayMs)||0));
+ let channels;
+ try{channels=await readChannels(env.COEXY_API_KEY,fetcher)}catch(e){const reason=safeReason(e);say('unavailable',reason);return {state:'unavailable',reason}}
+ const delay=readyAt-Date.now();if(delay>0)await new Promise(resolve=>setTimeout(resolve,delay));
+ const outcomes=await Promise.all(Array.from({length:concurrency},()=>runQueue({env,fetcher,channels}).catch(()=>({state:'error',reason:'worker_exception'}))));
+ // Failure takes priority over success or empty so operators see degraded service.
+ for(const state of ['error','unavailable','unconfirmed','not_configured','accepted','cancelled','empty','disabled']){
+   const found=outcomes.find(x=>x.state===state);if(found)return found;
+ }
+ return {state:'error',reason:'worker_exception'};
+}
+export async function drainQueue(max=3,options={}){return runQueueBatch({...options,max})}

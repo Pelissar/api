@@ -1,4 +1,4 @@
-import { runQueue } from './wa-worker.mjs';
+import { runQueueBatch } from './wa-worker.mjs';
 
 const URL = Deno.env.get('SUPABASE_URL') || '';
 const SERVICE = Deno.env.get('SUPABASE_SERVICE_ROLE_KEY') || '';
@@ -38,8 +38,8 @@ async function processQueue() {
     return { state: 'not_configured', reason };
   }
   // The database lease and the provider idempotency key are shared with Netlify.
-  await new Promise(resolve => setTimeout(resolve, 4400));
-  const result = await runQueue({ env });
+  // Resolve channel metadata during the existing inbound debounce, then claim up to three distinct conversations.
+  const result = await runQueueBatch({ env, max: 3, readyDelayMs: 4400 });
   await report(result.state, cleanReason(result.reason));
   return result;
 }

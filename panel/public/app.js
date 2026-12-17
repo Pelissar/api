@@ -127,6 +127,8 @@ async function refreshAiSidebar(force=false){
   const head=add(pane,'div',null,'ai-side-head');const img=add(head,'img');img.src='/brand-v4.webp';img.alt='';
   const body=add(head,'div');add(body,'strong',assistantName+' · '+assistantTitle);add(body,'small',s.ai_enabled&&s.auto_whatsapp_enabled?'WhatsApp automático ativo':'Automação WhatsApp desativada');
   const status=add(pane,'div',workerLabels[s.worker_state]||'Processador: estado não confirmado','ai-worker-label');status.classList.toggle('problem',['not_configured','unavailable','error','unconfirmed','disabled'].includes(s.worker_state)||!s.worker_enabled);
+  if(s.worker_state==='unavailable')add(pane,'small','WhatsApp temporariamente indisponível. A fila será retomada automaticamente.');
+  if(Number(s.queued)>0)add(pane,'small',String(s.queued)+' resposta(s) aguardando processamento.');
   if(isAdmin()){const edit=btn(pane,'Configurar assistente',()=>go('luiza'),'ghost');edit.setAttribute('aria-label','Configurar automação')}
  }catch{if(me?.user_id===user){clear(pane);pane.hidden=false;add(pane,'small','Estado da IA indisponível.')}}finally{sidebarStatusBusy=false}
 }
@@ -329,7 +331,7 @@ async function chat(p,history,revision){
   const id=selected;if(!id||routeBusy)return;routeBusy=true;
   try{await rpc('luiza_route_thread',{p_thread:id,p_action:action,p_sector:sector});await fetchList();if(selected===id){signature='';await updateThread()}note('Atendimento atualizado.')}catch(e){note(error(e));signature='';await updateThread()}finally{routeBusy=false}
  }
- function showAiProgress(t,s){if(!aiProgress)return;clear(aiProgress);aiProgress.hidden=true;if(!staff||!s||t.channel!=='whatsapp'||closed(t)||t.assigned_to||!((t.sector==='ATENDIMENTO'&&!t.ai_paused)||waitingSector(t))||!s.ai_enabled||!s.auto_whatsapp_enabled)return;const state=s.job_state;if(state!=='QUEUED'&&state!=='RUNNING'&&state!=='FAILED')return;aiProgress.hidden=false;const avatar=add(aiProgress,'img');avatar.src='/brand-v4.webp';avatar.alt='';const missing=s.worker_state==='not_configured';add(aiProgress,'span',state==='FAILED'?'Resposta não enviada. Entre em contato com o suporte.':missing?assistantName+' · serviço indisponível':state==='RUNNING'?assistantName+' · processando resposta':assistantName+' · resposta na fila');aiProgress.classList.toggle('processing',state==='RUNNING'&&!missing)}
+ function showAiProgress(t,s){if(!aiProgress)return;clear(aiProgress);aiProgress.hidden=true;if(!staff||!s||t.channel!=='whatsapp'||closed(t)||t.assigned_to||!((t.sector==='ATENDIMENTO'&&!t.ai_paused)||waitingSector(t))||!s.ai_enabled||!s.auto_whatsapp_enabled)return;const state=s.job_state;if(state!=='QUEUED'&&state!=='RUNNING'&&state!=='FAILED')return;aiProgress.hidden=false;const avatar=add(aiProgress,'img');avatar.src='/brand-v4.webp';avatar.alt='';const missing=['not_configured','unavailable','error','disabled'].includes(s.worker_state);add(aiProgress,'span',state==='FAILED'?'Resposta não enviada. Entre em contato com o suporte.':missing?assistantName+' · serviço indisponível':state==='RUNNING'?assistantName+' · processando resposta':assistantName+' · resposta na fila');aiProgress.classList.toggle('processing',state==='RUNNING'&&!missing)}
  async function updateThread(older=false){
   const id=selected,serial=epoch;if(!id||!messagesPanel||rev!==revision||refreshing)return;refreshing=true;
   try{
