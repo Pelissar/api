@@ -172,16 +172,30 @@ async function integrationsPage(p){
    const data=await managementApi('list_integrations',{tenant_id:id});
    if(run!==ticket||!alive())return;clear(area);
    const overview=box(area,'Estado da operação técnica','Estado do processador compartilhado e da automação da empresa selecionada.');
-   info(overview,'Automação WhatsApp',data.automation?.ai_enabled&&data.automation?.auto_whatsapp_enabled?'Ativada':'Desativada');
-   info(overview,'Processador',data.worker?.enabled?'Habilitado':'Desabilitado','neutral');
-   info(overview,'Último resultado',data.worker?.last_state||'Sem execução','neutral');
-   info(overview,'Fila pendente',String(data.queue?.queued||0),'neutral');
-   info(overview,'Em processamento',String(data.queue?.running||0),'neutral');
-   info(overview,'Falhas registradas',String(data.queue?.failed||0),'neutral');
-   if(data.worker?.last_run_at)add(overview,'p','Última execução: '+dt(data.worker.last_run_at),'sub');
-   if(data.worker?.last_reason)add(overview,'p','Diagnóstico do processador: '+data.worker.last_reason,'sub');
-   if(data.worker?.last_reason==='management_http_402')add(overview,'p','A Coexy recusou a operação (HTTP 402). Confira saldo, assinatura ou limite no provedor. A fila será retomada automaticamente quando a conexão voltar.','error');
-   else if(data.worker?.last_state==='unavailable')add(overview,'p','Integração temporariamente indisponível; novas tentativas são feitas automaticamente.','error');
+   function showState(data){
+   for(const item of overview.querySelectorAll('[data-worker]'))item.remove();
+   const live=add(overview,'div');live.dataset.worker='yes';
+   info(live,'Automação WhatsApp',data.automation?.ai_enabled&&data.automation?.auto_whatsapp_enabled?'Ativada':'Desativada');
+   info(live,'Processador',data.worker?.enabled?'Habilitado':'Desabilitado','neutral');
+   info(live,'Último resultado',data.worker?.last_state||'Sem execução','neutral');
+   info(live,'Fila pendente',String(data.queue?.queued||0),'neutral');
+   info(live,'Em processamento',String(data.queue?.running||0),'neutral');
+   info(live,'Falhas registradas',String(data.queue?.failed||0),'neutral');
+   if(data.worker?.last_run_at)add(live,'p','Última execução: '+dt(data.worker.last_run_at),'sub');
+   if(data.worker?.last_reason)add(live,'p','Diagnóstico do processador: '+data.worker.last_reason,'sub');
+   if(data.worker?.last_reason==='management_http_402')add(live,'p','A Coexy recusou a operação (HTTP 402). Confira saldo, assinatura ou limite no provedor. Após 15 minutos, a equipe deve revisar as respostas de IA retidas.','error');
+   else if(data.worker?.last_state==='unavailable')add(live,'p','Integração temporariamente indisponível; novas tentativas são feitas automaticamente.','error');
+   }
+   showState(data);
+   let updating=false;
+   const timer=setInterval(async()=>{
+    if(!overview.isConnected||run!==ticket||view!=='integrations'||!token){clearInterval(timer);return}
+    if(updating||document.hidden)return;
+    updating=true;
+    try{const next=await managementApi('list_integrations',{tenant_id:id});if(overview.isConnected&&run===ticket)showState(next)}
+    catch{const live=overview.querySelector('[data-worker]');if(live)live.textContent='Indicadores temporariamente indisponíveis.'}
+    finally{updating=false}
+   },30000);
    const diagnosis=box(area,'Diagnóstico de conexões','Consultas somente leitura à OpenAI, ao Supabase e à Coexy, utilizando as credenciais reais do processador. Não envia mensagens.');
    const result=add(diagnosis,'div');
    btn(diagnosis,'Testar conexões',async e=>{const b=e.currentTarget;b.disabled=true;clear(result);add(result,'p','Verificando APIs…','sub');try{

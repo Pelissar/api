@@ -8,5 +8,5 @@ test('V16 grouping and dispatch lookahead stay aligned',()=>{
  assert.match(controls,/now\(\)\+interval ''4 seconds''/);
  assert.match(fix,/o\.available_at<=clock_timestamp\(\)\+interval ''4 seconds''/);
  assert.match(fix,/schedule:='10 seconds'/);
- assert.match(worker,/setTimeout\(resolve, 4400\)/);
+ assert.match(worker,/readyDelayMs: 4400/);
 });

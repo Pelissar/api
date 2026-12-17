@@ -1,3 +1,4 @@
+import {contextQuery} from './exe-context.mjs';
 import {generateReply} from './luiza-engine.mjs';
 import {fetchImage} from './wa-media.mjs';
 import {readChannels,sendText,safeReason,sendingEnabled} from './coexy-api.mjs';
@@ -52,7 +53,7 @@ export async function runQueue({env=process.env,fetcher=fetch,channels:providedC
     list('luiza_catalog',{select:'kind,name,sku,category,description,details,price,stock,lead_time,sector',tenant_id:'eq.'+j.tenant_id,active:'eq.true',order:'updated_at.desc',limit:'500'}),
     list('luiza_knowledge',{select:'title,content',tenant_id:'eq.'+j.tenant_id,active:'eq.true',order:'updated_at.desc',limit:'200'}),
     list('luiza_threads',{select:'sector,status,assigned_to,ai_paused,phone,wa_phone_number_id',id:'eq.'+j.thread_id,tenant_id:'eq.'+j.tenant_id,limit:'1'}),
-    list('exe_proposals',{select:'id,title,status',thread_id:'eq.'+j.thread_id,tenant_id:'eq.'+j.tenant_id,limit:'1'})
+    list('exe_proposals',{select:'id,title,status,created_at',thread_id:'eq.'+j.thread_id,tenant_id:'eq.'+j.tenant_id,order:'created_at.desc,id.desc',limit:'2'})
    ]);
    const t=threads[0];
    const waiting=t?.status==='TRANSFERRED'&&!t.assigned_to&&['FINANCEIRO','TECNICO','SUPORTE'].includes(t.sector);
@@ -62,13 +63,16 @@ export async function runQueue({env=process.env,fetcher=fetch,channels:providedC
    }
    const phone=String(t.phone||'').replace(/\D/g,'');
    const latestClient=hist.find(m=>m.author_role==='client'&&m.wa_origin!=='history');
+   const topic=contextQuery({latest:[latestClient],history:hist});
+   const recallQuery=topic.secondary.length?topic.secondary.join(' '):String(latestClient?.body||'');
    const [profile,memory,quoteContext,imageInput]=await Promise.all([
     phone?list('exe_customers',{select:'full_name,person_type,company_name,trade_name,email,city,state,document,postal_code,address',tenant_id:'eq.'+j.tenant_id,phone:'eq.'+phone,limit:'1'}).then(rows=>rows[0]||null):Promise.resolve(null),
-    rpc('exe_recall_context',{p_thread:j.thread_id,p_tenant:j.tenant_id,p_query:String(latestClient?.body||'').slice(0,1600),p_exclude:hist.map(m=>m.id).filter(Boolean)}).catch(()=>[]),
+    rpc('exe_recall_context',{p_thread:j.thread_id,p_tenant:j.tenant_id,p_query:recallQuery.slice(0,1600),p_exclude:hist.map(m=>m.id).filter(Boolean)}).catch(()=>[]),
     rpc('exe_quote_context',{p_thread:j.thread_id,p_tenant:j.tenant_id,p_source:j.source_id}).catch(()=>null),
     prefs[0].media_analysis_enabled===true?recentImageInput(hist,t.wa_phone_number_id,channels,fetcher):Promise.resolve(null)
    ]);
-   const replyOptions={proposalSent:j.proposal_sent===true,customerProfile:profile,preferences:prefs[0],history:hist,catalog,knowledge,memory,channel:'whatsapp',pendingSector:waiting?t.sector:null,proposalEnabled:true,existingProposal:proposals[0]||null,quoteContext,key,model:env.OPENAI_MODEL||'gpt-4o-mini',fetcher};
+   if(quoteContext?.id&&quoteContext.id!==proposals[0]?.id)throw Error('proposal_context_changed');
+   const replyOptions={proposalSent:j.proposal_sent===true&&quoteContext?.matches_current===true,customerProfile:profile,preferences:prefs[0],history:hist,catalog,knowledge,memory,channel:'whatsapp',pendingSector:waiting?t.sector:null,proposalEnabled:true,existingProposal:proposals[0]?{...proposals[0],multiple:proposals.length>1}:null,quoteContext,key,model:env.OPENAI_MODEL||'gpt-4o-mini',fetcher};
    let answer;
    try{answer=await generateReply({...replyOptions,imageInput})}catch(e){if(!imageInput||!/^openai_http_(400|413|415|422)$/.test(String(e?.message)))throw e;answer=await generateReply(replyOptions);}
    body=answer.reply;handoff=answer.sector;proposal=answer.proposal;

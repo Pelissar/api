@@ -104,7 +104,7 @@ async function count(t,params={}){const r=await request('/rest/v1/'+t+'?'+qp({se
 async function rpc(name,body){return (await request('/rest/v1/rpc/'+name,{method:'POST',body:JSON.stringify(body)})).json().catch(()=>null)}
 async function write(t,method,filters,body){const res=await request('/rest/v1/'+t+(filters?'?'+qp(filters):''),{method,headers:{Prefer:'return=representation'},body:JSON.stringify(body)});const rows=await res.json();if(!Array.isArray(rows)||rows.length!==1)throw Error('Alteração não confirmada.');return rows[0]}
 async function localApi(path,body){const r=await fetch('/.netlify/functions/'+path,{method:body?'POST':'GET',headers:{Authorization:'Bearer '+token,...(body?{'Content-Type':'application/json'}:{})},...(body?{body:JSON.stringify(body)}:{}),cache:'no-store',signal:AbortSignal.timeout(48000)});const data=await r.json().catch(()=>({}));if(!r.ok)throw Error(data.message||'Integração indisponível ('+r.status+').');return data}
-function logout(){staffPhotos?.reset();clearReferenceReads();currentCompanyName='';assistantName='Luiza';assistantTitle='Atendimento';$('shell').classList.remove('chat-active');sidebarStatusAt=0;$('ai-side-status').hidden=true;setMenu(false);rev++;clearInterval(chatRefresh);clearTimeout(sessionTimer);chatRefresh=null;sessionTimer=null;const access=token;token='';refreshToken='';me=null;selected=null;view='dashboard';clear($('content'));$('shell').hidden=true;$('login').hidden=false;$('password').value='';$('login-error').textContent='';if(access)fetch(URL+'/auth/v1/logout',{method:'POST',headers:{apikey:KEY,Authorization:'Bearer '+access}}).catch(()=>{})}
+function logout(){resetMonitor();staffPhotos?.reset();clearReferenceReads();currentCompanyName='';assistantName='Luiza';assistantTitle='Atendimento';$('shell').classList.remove('chat-active');sidebarStatusAt=0;$('ai-side-status').hidden=true;setMenu(false);rev++;clearInterval(chatRefresh);clearTimeout(sessionTimer);chatRefresh=null;sessionTimer=null;const access=token;token='';refreshToken='';me=null;selected=null;view='dashboard';clear($('content'));$('shell').hidden=true;$('login').hidden=false;$('password').value='';$('login-error').textContent='';if(access)fetch(URL+'/auth/v1/logout',{method:'POST',headers:{apikey:KEY,Authorization:'Bearer '+access}}).catch(()=>{})}
 $('logout').onclick=logout;
 function scheduleRefresh(expires){clearTimeout(sessionTimer);sessionTimer=setTimeout(async()=>{if(!refreshToken)return;const old=refreshToken;try{const r=await fetch(URL+'/auth/v1/token?grant_type=refresh_token',{method:'POST',headers:{apikey:KEY,'Content-Type':'application/json'},body:JSON.stringify({refresh_token:old}),signal:AbortSignal.timeout(12000)});if(!r.ok)throw Error();const d=await r.json();if(refreshToken!==old)return;clearReferenceReads();token=d.access_token;refreshToken=d.refresh_token;scheduleRefresh(d.expires_in)}catch{if(refreshToken===old)logout()}},Math.max(15,(Number(expires)||3600)-60)*1000)}
 $('login-form').onsubmit=async e=>{e.preventDefault();const b=e.submitter;b.disabled=true;$('login-error').textContent='';try{const r=await fetch(URL+'/auth/v1/token?grant_type=password',{method:'POST',headers:{apikey:KEY,'Content-Type':'application/json'},body:JSON.stringify({email:$('email').value.trim(),password:$('password').value}),signal:AbortSignal.timeout(15000)});if(!r.ok)throw Error('Confira seu e-mail, senha e confirmação da conta.');const d=await r.json();if(!d.access_token)throw Error('Sessão inválida.');token=d.access_token;refreshToken=d.refresh_token||'';$('password').value='';const profiles=await list('luiza_accounts',{select:'user_id,tenant_id,display_name,role,sector,active',user_id:'eq.'+d.user.id,limit:'1'});if(!profiles.length||!profiles[0].active){const id=d.user.id;logout();throw Error('Conta ainda não autorizada. Informe ao administrador seu ID: '+id)}me=profiles[0];currentCompanyName='';try{const prefs=(await list('luiza_preferences',{select:'company_name',...scope(),limit:'1'}))[0];currentCompanyName=prefs?.company_name||''}catch{}scheduleRefresh(d.expires_in);$('login').hidden=true;$('shell').hidden=false;go(me.role==='client'?'chat':'dashboard',null,true)}catch(e){$('login-error').textContent=error(e)}finally{b.disabled=false}};
@@ -114,6 +114,71 @@ const staffPhotos=globalThis.ExeStaffAvatars?.create({
  call:(action,photo)=>rpc('exe_staff_avatar',{p_action:action,p_photo:photo})
 });
 let sidebarStatusAt=0,sidebarStatusBusy=false;
+let currentHealth=null,notifiedKey='',monitorTimer=null;
+function resetMonitor(){
+ clearInterval(monitorTimer);monitorTimer=null;currentHealth=null;notifiedKey='';
+}
+function notificationKey(){return 'exe:ops:'+me.tenant_id+':'+me.user_id}
+function canNotify(){try{return 'Notification' in window&&Notification.permission==='granted'&&localStorage.getItem(notificationKey())==='yes'}catch{return false}}
+function monitorText(h){
+ const problem={disabled:'Processador desativado.',worker:'Falha no processamento.',openai:'Falha na geração de respostas pela OpenAI.',coexy:'Falha na integração com a Coexy.',coexy_402:'A Coexy recusou o acesso (402). Confira o plano e os limites com o provedor.',offline:'Não foi possível atualizar o monitor.'}[h.problem];
+ const count=Number(h.attention_count)||0;
+ return [problem,count?(count===1?'1 conversa precisa de atenção.':count+' conversas precisam de atenção.'):''].filter(Boolean).join(' ');
+}
+function updateMonitor(h){
+ if(!isAdmin()||!h)return;
+ currentHealth=h;
+ const message=monitorText(h);
+ const key=message?[me.user_id,h.problem,h.attention?.[0]?.thread_id,h.attention_count].join('|'):'';
+ if(key&&key!==notifiedKey&&canNotify()){
+  try{const notification=new Notification('EXE AI · WhatsApp',{body:message,tag:'exe-ai-operations'});const uid=me.user_id;
+   notification.onclick=()=>{if(me?.user_id===uid&&isAdmin()){window.focus();go('dashboard')}notification.close()}}catch{}
+ }
+ notifiedKey=key;
+ const host=$('exe-monitor');if(!host)return;
+ clear(host);
+ const top=add(host,'div',null,'ops-heading');add(top,'h3','WhatsApp · últimas 24 horas');
+ if('Notification' in window){
+  const toggle=btn(top,canNotify()?'Desativar alertas do navegador':'Ativar alertas do navegador',async()=>{
+   const uid=me.user_id;
+   try{
+    if(canNotify())localStorage.removeItem(notificationKey());
+    else{
+     const permission=await Notification.requestPermission();
+     if(me?.user_id!==uid)return;
+     if(permission!=='granted'){note('Para receber avisos, permita as notificações deste site no navegador.');return}
+     localStorage.setItem(notificationKey(),'yes');notifiedKey='';
+    }
+    updateMonitor(currentHealth);
+   }catch{note('As notificações não estão disponíveis neste navegador.')}
+  },'ghost');toggle.title='Receba avisos enquanto o painel estiver aberto.';
+ }
+ if(message){const warn=add(host,'p',message,'ops-warning');warn.setAttribute('role','alert')}
+ if(h.problem==='offline')return;
+ const metrics=add(host,'div',null,'ops-values');
+ const sec=v=>v==null?'—':Number(v).toLocaleString('pt-BR',{maximumFractionDigits:1})+' s';
+ const total=Number(h.sent)+Number(h.failed);
+ const rate=total?((100*h.failed/total).toLocaleString('pt-BR',{maximumFractionDigits:1})+'%'):'—';
+ for(const [name,value] of [['Respostas aceitas',h.sent],['Tempo médio',sec(h.avg_seconds)],['90% em até',sec(h.p90_seconds)],['Falhas e retenções',h.failed+' · '+rate]]){
+  const m=add(metrics,'div');add(m,'small',name);add(m,'strong',String(value));
+ }
+ add(host,'small','Tempo até a aceitação do envio. A equipe deve revisar respostas retidas por mais de 15 minutos.','sub');
+ if(h.attention?.length){
+  const section=add(host,'div',null,'ops-pending');
+  for(const item of h.attention){
+   const row=add(section,'div',null,'ops-heading');
+   const label={review:'Revisão necessária',late:'Espera acima de 1 min',missing:'Sem resposta na fila',failed:'Falha de envio'}[item.issue]||'Verificar';
+   add(row,'span',label+' · '+dt(item.created_at));
+   btn(row,'Abrir conversa',()=>go('chat',item.thread_id),'secondary');
+  }
+ }
+}
+function mountMonitor(parent){
+ if(!isAdmin()||document.body.classList.contains('exe-demo'))return;
+ const host=add(parent,'section',null,'card ops-monitor');host.id='exe-monitor';
+ if(currentHealth)updateMonitor(currentHealth);else add(host,'small','Consultando os atendimentos…');
+ void refreshAiSidebar(true);
+}
 const workerLabels={not_configured:'Serviço indisponível',unavailable:'Integração indisponível',disabled:'Processador desativado',accepted:'Envio confirmado',empty:'Fila sem pendências',cancelled:'Atendimento interrompido',unconfirmed:'Envio não confirmado',error:'Falha no processador',idle:'Aguardando processamento'};
 async function refreshAiSidebar(force=false){
  const pane=$('ai-side-status');
@@ -122,6 +187,7 @@ async function refreshAiSidebar(force=false){
  const user=me.user_id;sidebarStatusBusy=true;sidebarStatusAt=Date.now();
  try{
   const s=await rpc('luiza_worker_status',{p_thread:null});if(!me||me.user_id!==user)return;
+  if(isAdmin()&&s.health)updateMonitor(s.health);
   assistantName=s.assistant_name||'Luiza';assistantTitle=s.assistant_title||'Atendimento';
   clear(pane);pane.hidden=false;
   const head=add(pane,'div',null,'ai-side-head');const img=add(head,'img');img.src='/brand-v4.webp';img.alt='';
@@ -129,12 +195,15 @@ async function refreshAiSidebar(force=false){
   const status=add(pane,'div',workerLabels[s.worker_state]||'Processador: estado não confirmado','ai-worker-label');status.classList.toggle('problem',['not_configured','unavailable','error','unconfirmed','disabled'].includes(s.worker_state)||!s.worker_enabled);
   if(s.worker_state==='unavailable')add(pane,'small','WhatsApp temporariamente indisponível. A fila será retomada automaticamente.');
   if(Number(s.queued)>0)add(pane,'small',String(s.queued)+' resposta(s) aguardando processamento.');
+  if(isAdmin()&&s.health&&monitorText(s.health))btn(pane,'Revisar alertas ('+(s.health.attention_count||1)+')',()=>go('dashboard'),'ghost');
   if(isAdmin()){const edit=btn(pane,'Configurar assistente',()=>go('luiza'),'ghost');edit.setAttribute('aria-label','Configurar automação')}
- }catch{if(me?.user_id===user){clear(pane);pane.hidden=false;add(pane,'small','Estado da IA indisponível.')}}finally{sidebarStatusBusy=false}
+ }catch{if(me?.user_id===user){if(isAdmin())updateMonitor({problem:'offline'});clear(pane);pane.hidden=false;add(pane,'small','Estado da IA indisponível.')}}finally{sidebarStatusBusy=false}
 }
 
 function navigationGroups(){return isAdmin()?[['CENTRAL DE OPERAÇÕES',['dashboard','chat','history']],['GESTÃO COMERCIAL',['crm','proposals','products','services','stock']],['AUTOMAÇÃO',['luiza','knowledge']],['MINHA EMPRESA',['sectors','team','clients','profile']]]:me.role==='team'?[['CENTRAL DE OPERAÇÕES',['dashboard','chat','history']],['CONHECIMENTO',[...(canCRM()?['crm','proposals']:[]),'products','services','knowledge','profile']]]:[['MEU ATENDIMENTO',['chat','history','profile']]]}
 function buildNav(){
+ clearInterval(monitorTimer);
+ if(isAdmin()&&!document.body.classList.contains('exe-demo'))monitorTimer=setInterval(()=>{if(isAdmin())void refreshAiSidebar(true)},30000);
  $('top-account-name').textContent=me.display_name;
  const p=$('profile');clear(p);if(staffPhotos&&['admin','team'].includes(me.role))staffPhotos.avatar(p,me.user_id,me.display_name);else add(p,'div',me.display_name[0]?.toUpperCase()||'E','avatar');const a=add(p,'div');add(a,'strong',me.display_name);add(a,'small',me.role==='team'?labelSector(me.sector):labels[me.role]);
  const label=$('sidebar').querySelector('.workspace-label span');if(label)label.textContent=currentCompanyName||'CENTRAL DE OPERAÇÕES';
@@ -175,6 +244,7 @@ async function dashboard(p,revision=rev){
    value.textContent='—';value.title='Indicador indisponível. Use Atualizar para tentar novamente.';value.setAttribute('aria-label',title+': indisponível');value.setAttribute('aria-busy','false');
   });
  });
+ if(typeof mountMonitor==='function')mountMonitor(p);
  const recent=box(p,'Atendimentos recentes','Histórico atualizado a partir do banco de dados da empresa.');
  const b=add(recent,'div');b.setAttribute('aria-busy','true');empty(b,'Carregando atendimentos…');
  jobs.push(list('luiza_threads',{select:'id,customer_name,subject,sector,status,assigned_name,channel,updated_at',...scope(),order:'updated_at.desc',limit:'12'}).then(rows=>{
@@ -331,7 +401,7 @@ async function chat(p,history,revision){
   const id=selected;if(!id||routeBusy)return;routeBusy=true;
   try{await rpc('luiza_route_thread',{p_thread:id,p_action:action,p_sector:sector});await fetchList();if(selected===id){signature='';await updateThread()}note('Atendimento atualizado.')}catch(e){note(error(e));signature='';await updateThread()}finally{routeBusy=false}
  }
- function showAiProgress(t,s){if(!aiProgress)return;clear(aiProgress);aiProgress.hidden=true;if(!staff||!s||t.channel!=='whatsapp'||closed(t)||t.assigned_to||!((t.sector==='ATENDIMENTO'&&!t.ai_paused)||waitingSector(t))||!s.ai_enabled||!s.auto_whatsapp_enabled)return;const state=s.job_state;if(state!=='QUEUED'&&state!=='RUNNING'&&state!=='FAILED')return;aiProgress.hidden=false;const avatar=add(aiProgress,'img');avatar.src='/brand-v4.webp';avatar.alt='';const missing=['not_configured','unavailable','error','disabled'].includes(s.worker_state);add(aiProgress,'span',state==='FAILED'?'Resposta não enviada. Entre em contato com o suporte.':missing?assistantName+' · serviço indisponível':state==='RUNNING'?assistantName+' · processando resposta':assistantName+' · resposta na fila');aiProgress.classList.toggle('processing',state==='RUNNING'&&!missing)}
+ function showAiProgress(t,s){if(!aiProgress)return;clear(aiProgress);aiProgress.hidden=true;if(!staff||!s||t.channel!=='whatsapp'||closed(t)||t.assigned_to||!((t.sector==='ATENDIMENTO'&&!t.ai_paused)||waitingSector(t))||!s.ai_enabled||!s.auto_whatsapp_enabled)return;const state=s.job_state;if(state!=='QUEUED'&&state!=='RUNNING'&&state!=='FAILED')return;aiProgress.hidden=false;const avatar=add(aiProgress,'img');avatar.src='/brand-v4.webp';avatar.alt='';const missing=['not_configured','unavailable','error','disabled'].includes(s.worker_state);add(aiProgress,'span',state==='FAILED'?(s.review_required?'Resposta retida após 15 min. Confira o histórico e assuma a conversa.':'Envio não confirmado. Revise o histórico antes de responder.'):missing?assistantName+' · serviço indisponível':state==='RUNNING'?assistantName+' · processando resposta':assistantName+' · resposta na fila');aiProgress.classList.toggle('processing',state==='RUNNING'&&!missing)}
  async function updateThread(older=false){
   const id=selected,serial=epoch;if(!id||!messagesPanel||rev!==revision||refreshing)return;refreshing=true;
   try{
@@ -349,7 +419,14 @@ async function chat(p,history,revision){
    if(older)messagesPanel.scrollTop=Math.max(0,messagesPanel.scrollHeight-before+top);else if(near)messagesPanel.scrollTop=messagesPanel.scrollHeight;else messagesPanel.scrollTop=top;showContext(current,events)
   }catch(e){if(rev===revision)note(error(e))}finally{refreshing=false}
  }
- await fetchList();if(selected&&threads.some(t=>t.id===selected))await openThread(selected);else placeholder();
+ await fetchList();
+ if(staff&&selected&&rev===revision&&!threads.some(t=>t.id===selected)){
+  const target=selected;
+  const direct=await list('luiza_threads',{select:columns,...scope(),id:'eq.'+target,limit:'1'});
+  if(rev===revision&&target===selected&&direct[0])threads.unshift(direct[0]);
+ }
+ if(rev!==revision)return;
+ if(selected&&threads.some(t=>t.id===selected))await openThread(selected);else placeholder();
  if(rev===revision)chatRefresh=setInterval(async()=>{void refreshAiSidebar();if(!me||rev!==revision||document.hidden||busy||routeBusy)return;void staffPhotos?.refresh();try{await fetchList();if(selected)await updateThread()}catch(e){note(error(e))}},5000);
 }
 const sectorsList=[['FINANCEIRO','Financeiro'],['TECNICO','Técnico'],['SUPORTE','Suporte']];
@@ -369,7 +446,7 @@ async function customersPage(p){
  const editor=add(p,'div',null,'proposal-editor'),grid=add(b,'div');
  function draw(){clear(grid);const q=search.value.trim().toLowerCase();table(grid,['Cliente / empresa','Tipo','Contato','Cidade','Situação','Ações'],rows.filter(c=>[c.display_name,c.full_name,c.company_name,c.trade_name,c.phone,c.document,c.email].join(' ').toLowerCase().includes(q)),(r,c)=>{const n=cell(r,customerLabel(c));if(c.full_name&&c.full_name!==customerLabel(c))add(n,'small',c.full_name,'sub');cell(r,c.person_type==='PJ'?'Jurídica':c.person_type==='PF'?'Física':'A definir');const con=cell(r,c.phone||'—');add(con,'small',c.email||'','sub');cell(r,[c.city,c.state].filter(Boolean).join(' / ')||'—');badge(cell(r,''),c.reviewed&&!missingCustomer(c).length?'Revisado':'Pendente',c.reviewed&&!missingCustomer(c).length?'':'warn');btn(cell(r,''),'Abrir ficha',()=>edit(c),'secondary')});}
  search.oninput=draw;draw();
- if(selected){const direct=rows.find(x=>x.id===selected);if(direct)edit(direct);else{const t=(await list('luiza_threads',{select:'id,customer_name,phone,channel',...scope(),id:'eq.'+selected,limit:'1'}))[0];if(t){const phone=digitsOnly(t.phone);const linked=(await list('exe_proposals',{select:'customer_profile_id',...scope(),thread_id:'eq.'+t.id,limit:'1'}))[0]?.customer_profile_id;let c=rows.find(x=>x.id===linked||(phone&&x.phone===phone));if(!c&&(linked||phone))c=(await list('exe_customers',{select:customerColumns,...scope(),...(linked?{id:'eq.'+linked}:{phone:'eq.'+phone}),limit:'1'}))[0];if(c&&!rows.some(x=>x.id===c.id))rows.unshift(c);edit(c||null,t)}else{const profile=(await list('exe_customers',{select:customerColumns,...scope(),id:'eq.'+selected,limit:'1'}))[0];if(profile){if(!rows.some(x=>x.id===profile.id))rows.unshift(profile);edit(profile)}}}}
+ if(selected){const direct=rows.find(x=>x.id===selected);if(direct)edit(direct);else{const t=(await list('luiza_threads',{select:'id,customer_name,phone,channel',...scope(),id:'eq.'+selected,limit:'1'}))[0];if(t){const phone=digitsOnly(t.phone);const linked=(await list('exe_proposals',{select:'customer_profile_id',...scope(),thread_id:'eq.'+t.id,order:'created_at.desc,id.desc',limit:'1'}))[0]?.customer_profile_id;let c=rows.find(x=>x.id===linked||(phone&&x.phone===phone));if(!c&&(linked||phone))c=(await list('exe_customers',{select:customerColumns,...scope(),...(linked?{id:'eq.'+linked}:{phone:'eq.'+phone}),limit:'1'}))[0];if(c&&!rows.some(x=>x.id===c.id))rows.unshift(c);edit(c||null,t)}else{const profile=(await list('exe_customers',{select:customerColumns,...scope(),id:'eq.'+selected,limit:'1'}))[0];if(profile){if(!rows.some(x=>x.id===profile.id))rows.unshift(profile);edit(profile)}}}}
  function edit(c,context=null){
   clear(editor);const panel=box(editor,c?'Ficha de cliente':'Novo cadastro comercial','Informe dados fornecidos pelo cliente. CPF/CNPJ e endereço são opcionais para proposta; confira-os quando necessários.');
   const f=add(panel,'form',null,'formgrid');
@@ -401,7 +478,7 @@ async function customersPage(p){
    if(d.reviewed&&missingCustomer(d).length)throw Error('Para marcar como revisado, preencha: '+missingCustomer(d).join(', ')+'.');
    const saved=await write('exe_customers',c?'PATCH':'POST',c?{...scope(),id:'eq.'+c.id,updated_at:'eq.'+c.updated_at}:null,c?{...d,updated_at:new Date().toISOString()}:{...d,tenant_id:me.tenant_id});
    const at=rows.findIndex(x=>x.id===saved.id);if(at>=0)rows[at]=saved;else rows.unshift(saved);
-   if(context){const prop=(await list('exe_proposals',{select:'id,updated_at,customer_profile_id',...scope(),thread_id:'eq.'+context.id,limit:'1'}))[0];if(prop&&!prop.customer_profile_id)await write('exe_proposals','PATCH',{...scope(),id:'eq.'+prop.id,updated_at:'eq.'+prop.updated_at},{customer_profile_id:saved.id,updated_at:new Date().toISOString()})}
+   if(context){const prop=(await list('exe_proposals',{select:'id,updated_at,customer_profile_id',...scope(),thread_id:'eq.'+context.id,order:'created_at.desc,id.desc',limit:'1'}))[0];if(prop&&!prop.customer_profile_id)await write('exe_proposals','PATCH',{...scope(),id:'eq.'+prop.id,updated_at:'eq.'+prop.updated_at},{customer_profile_id:saved.id,updated_at:new Date().toISOString()})}
    draw();edit(saved,context);note('Cadastro salvo.');
   }catch(err){note(error(err))}finally{save.disabled=false}};
   if(editor.isConnected)editor.scrollIntoView({block:'start',behavior:'smooth'});
@@ -430,7 +507,7 @@ async function proposalsPage(p){
  async function refreshDelivery(force=false){if(deliveryBusy||rev!==revision||view!=='proposals')return;deliveryBusy=true;try{const states=await rpc('exe_proposal_delivery_states',{});if(!Array.isArray(states)||rev!==revision)return;const previous=JSON.stringify([...deliveryStates]);deliveryStates.clear();for(const x of states)deliveryStates.set(x.id,x.state);if(force||previous!==JSON.stringify([...deliveryStates])){draw();const line=editor.querySelector('[data-proposal-delivery]');if(line){const x=rows.find(r=>r.id===line.dataset.proposalDelivery);if(x)line.textContent='Envio WhatsApp: '+deliveryLabel(x);}}}catch{}finally{deliveryBusy=false}}
  if(rev===revision)chatRefresh=setInterval(()=>{if(!document.hidden)void refreshDelivery()},5000);
  btn(b,'+ Nova proposta',()=>newDraft(),'primary');
-  const linked=selected?rows.find(x=>x.thread_id===selected||x.id===selected):null;
+  const linked=selected?rows.find(x=>x.id===selected)||rows.filter(x=>x.thread_id===selected).sort((a,b)=>Date.parse(b.created_at)-Date.parse(a.created_at))[0]:null;
   if(linked)edit(linked);
   else if(selected){
    let c=findCustomer(selected);
@@ -460,6 +537,11 @@ async function proposalsPage(p){
  function edit(x){
   clear(editor);
   const panel=box(editor,'Revisar proposta','Cliente: '+(findCustomer(x.customer_profile_id)?customerLabel(findCustomer(x.customer_profile_id)):x.customer_name));
+   if(x.thread_id){
+    const group=rows.filter(r=>r.thread_id===x.thread_id).sort((a,b)=>Date.parse(b.created_at)-Date.parse(a.created_at));
+    if(group.length>1){const picker=select(panel,'Propostas desta conversa',group.map(r=>[r.id,r.title+' · '+dt(r.created_at)]),x.id);picker.onchange=()=>edit(group.find(r=>r.id===picker.value))}
+    if(findCustomer(x.customer_profile_id))btn(panel,'Novo orçamento nesta conversa',()=>newDraft(findCustomer(x.customer_profile_id),{id:x.thread_id}),'secondary');
+   }
    const f=add(panel,'form',null,'formgrid');
    const client=select(f,'Cadastro comercial vinculado',[['','Selecionar cliente'],...customers.map(c=>[c.id,customerLabel(c)+' · '+(c.phone||c.email||'Sem contato')])],x.customer_profile_id||'',true);
    const summary=add(f,'div',null,'wide');function showCustomer(){clear(summary);const c=findCustomer(client.value);if(c){for(const line of customerDetails(c))add(summary,'p',line,'sub');const missing=missingCustomer(c);if(missing.length||!c.reviewed)add(summary,'p','Cadastro pendente de conferência'+(missing.length?': '+missing.join(', '):'.'),'notice')}else add(summary,'p','Vincule a ficha de cliente para incluir os dados na proposta.','notice')}
