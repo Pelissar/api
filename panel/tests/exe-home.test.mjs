@@ -121,3 +121,11 @@ test('learning review stays inside company knowledge and requires explicit revie
  assert.match(app,/if\(!reviewed.checked\)/);
  assert.ok(!management.includes('exe_learning_review'));
 });
+
+test('company and management portals show the package release',()=>{
+ const {version}=JSON.parse(fs.readFileSync('package.json','utf8'));
+ for(const html of [panel,privatePage]){
+  assert.ok(html.includes('<span>V'+version+'</span>'));
+  assert.ok(html.includes('<span>'+version.split('.').slice(0,2).join('.')+'</span>'));
+ }
+});

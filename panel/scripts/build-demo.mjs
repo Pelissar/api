@@ -2,7 +2,21 @@
 import fs from 'node:fs/promises';
 import assert from 'node:assert/strict';
 const app=await fs.readFile('public/app.js','utf8');
-const panel=await fs.readFile('public/painel.html','utf8');
+// Stamp both portals from the same release number before deriving the demo.
+const {version}=JSON.parse(await fs.readFile('package.json','utf8'));
+assert.match(version,/^\d+\.\d+\.\d+$/);
+const series=version.split('.').slice(0,2).join('.');
+async function stampPortal(path){
+ const original=await fs.readFile(path,'utf8');
+ const html=original
+  .replace(/(<div class="visual-caption">[^<]*<span>)\d+\.\d+(<\/span>)/,(_,before,after)=>before+series+after)
+  .replace(/(<div class="version">EXE AI <span>V)\d+\.\d+\.\d+(<\/span>)/,(_,before,after)=>before+version+after);
+ assert.ok(html.includes('<span>V'+version+'</span>')&&html.includes('<span>'+series+'</span>'),'Release markers missing in '+path);
+ if(html!==original)await fs.writeFile(path,html);
+ return html;
+}
+const panel=await stampPortal('public/painel.html');
+await stampPortal('public/gestao.html');
 const fixture=await fs.readFile('scripts/demo-fixture.js','utf8');
 function section(start,end){const a=app.indexOf(start),b=app.indexOf(end,a+start.length);assert.ok(a>=0&&b>a,'Demo extraction anchor missing: '+start);return app.slice(a,b)}
 const views=['dashboard','chat','history','crm','proposals'];
