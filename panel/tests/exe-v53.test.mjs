@@ -75,3 +75,9 @@ test('ordinary messages use no new RPC or media request',async()=>{
  const r=await simulate('Como cadastrar um produto?');assert.equal(r.state,'accepted');
  assert.ok(!r.events.some(x=>x.includes('v53')||x==='media'||x==='responses'));
 });
+
+test('short greetings skip secondary customer, quote and memory reads',async()=>{
+ const r=await simulate('Oi');
+ assert.equal(r.state,'accepted');assert.equal(r.model.length,0);
+ assert.ok(!r.events.some(x=>['exe_recall_context','exe_quote_context','exe_customers'].includes(x)));
+});

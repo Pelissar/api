@@ -55,3 +55,12 @@ test('optional natural WhatsApp replies omit repeated signatures; other kinds re
   return res({messages:[{id:'wamid.mock'}]});
  });
 });
+
+test('preview limited to a single official public link in an automated reply',async()=>{
+ for(const [body,preview] of [['Site\nhttps://pelissarsoftware.site/',true],['https://exeai26.netlify.app/demo',true],['https://pelissarsoftware.site/portfolio/',true],['https://pelissarsoftware.site/aprovar/?id=123',false],['https://exeai26.netlify.app/ https://other.example',false],['https://exeai26.netlify.app.fake.example/',false]]){
+  await sendText(channel,{...job,kind:'ai',body},async(_,opts)=>{
+   const data=JSON.parse(opts.body);assert.equal(data.text.preview_url,preview);assert.equal(data.type,'text');
+   return Response.json({messages:[{id:'wamid.test'}]});
+  });
+ }
+});

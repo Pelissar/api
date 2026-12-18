@@ -1,7 +1,7 @@
 import {processAttachment,attachmentKind,attachmentFallback} from './exe-multimedia.mjs';
 import {createWebResearch,publicQuery} from './exe-web-search.mjs';
 import {contextQuery} from './exe-context.mjs';
-import {generateReply} from './luiza-engine.mjs';
+import {generateReply,quickReply} from './luiza-engine.mjs';
 import {fetchImage} from './wa-media.mjs';
 import {readChannels,sendText,safeReason,sendingEnabled} from './coexy-api.mjs';
 const URL='https://zbqyqdabnsgptgnffoum.supabase.co';
@@ -75,6 +75,9 @@ export async function runQueue({env=process.env,fetcher=fetch,channels:providedC
     const result=await processAttachment({enabled,job:j,message:latestClient,phoneNumberId:t.wa_phone_number_id,channels,rpc,key,fetcher});
     if(result.state==='ready')attachment=result.context;
     else answer={proposal:null,sector:null,reply:'Recebi seu anexo, mas não consegui analisar o conteúdo. Pode enviar os detalhes por texto ou pedir para falar com a equipe?'};
+   }
+   if(!answer&&!attachment&&!recentImageReference(hist,t.wa_phone_number_id)){
+    answer=quickReply({history:hist,preferences:pref,pendingSector:waiting?t.sector:null,knowledge});
    }
    if(!answer){
     const topic=contextQuery({latest:[latestClient],history:hist});

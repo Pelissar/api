@@ -51,7 +51,9 @@ export async function sendText(channel,job,fetcher=fetch){
  if(typeof job.body!=='string'||!job.body.trim())throw Error('invalid_message');
  const text=job.kind==='ai'&&job.omit_signature===true?job.body:job.kind==='human'?'*'+(author==='Lucas - CEO'?author:(names[job.author_sector]||'ATENDIMENTO')+' — '+author)+'*\n\n'+job.body:['ai','proposal'].includes(job.kind)?'*'+(author&&author!=='Luiza'?author:'Luiza - Atendimento')+'*\n\n'+job.body:job.body;
  if(typeof text!=='string'||!text.trim()||text.length>4096)throw Error('invalid_message');
- const r=await fetcher(BASE+'/meta-proxy/'+job.phone_number_id+'/messages',{method:'POST',headers:{Authorization:'Bearer '+token,'Content-Type':'application/json'},redirect:'error',body:JSON.stringify({messaging_product:'whatsapp',recipient_type:'individual',to:job.phone,type:'text',text:{body:text,preview_url:false},idempotency_key:'luiza-'+job.id}),signal:AbortSignal.timeout(10000)});
+ const links=text.match(/https?:\/\/\S+/gi)||[];
+ const preview=job.kind==='ai'&&links.length===1&&['https://pelissarsoftware.site/','https://pelissarsoftware.site/portfolio/','https://exeai26.netlify.app/','https://exeai26.netlify.app/demo'].includes(links[0]);
+ const r=await fetcher(BASE+'/meta-proxy/'+job.phone_number_id+'/messages',{method:'POST',headers:{Authorization:'Bearer '+token,'Content-Type':'application/json'},redirect:'error',body:JSON.stringify({messaging_product:'whatsapp',recipient_type:'individual',to:job.phone,type:'text',text:{body:text,preview_url:preview},idempotency_key:'luiza-'+job.id}),signal:AbortSignal.timeout(10000)});
  if(!r.ok)throw Error(await providerErrorReason(r));
  const x=await r.json();
  const id=x?.messages?.[0]?.id;

@@ -10,7 +10,8 @@ test('digital identity is honest on direct questions, not repeated on every gree
   assert.match(x.reply,/assistente de IA/);assert.match(x.reply,/Clara/);
  }
  const greeting=await generateReply({...defaults,history:[{author_role:'client',body:'Oi'}],fetcher:()=>{throw Error('unnecessary model')}});
- assert.match(greeting.reply,/atendimento digital/);
+ assert.match(greeting.reply,/Aqui é Clara, da Teste/);
+ assert.doesNotMatch(greeting.reply,/digital|virtual|assistente/i);
 });
 test('explicit human request goes to support',async()=>{
  const x=await generateReply({...defaults,history:[{author_role:'client',body:'Quero falar com uma pessoa real'}],fetcher:()=>{throw Error('unnecessary model')}});
