@@ -34,7 +34,7 @@ function icon(name){const s=document.createElementNS('http://www.w3.org/2000/svg
 
 let assistantName='Luiza',assistantTitle='Atendimento';
 const sectorNames={ATENDIMENTO:'Atendimento inicial',FINANCEIRO:'Financeiro',TECNICO:'Técnico',SUPORTE:'Suporte',ADMINISTRACAO:'Administração'};
-const stateNames={NEW:'Novo',OPEN:'Em atendimento',WAITING:'Aguardando',TRANSFERRED:'Transferido',RESOLVED:'Resolvido',CLOSED:'Fechado'};
+const stateNames={NEW:'Novo',OPEN:'Em atendimento',WAITING:'Aguardando',TRANSFERRED:'Transferido',RESOLVED:'Concluído',CLOSED:'Encerrado'};
 const labels={admin:'Administrador',team:'Equipe',client:'Cliente'};
 const pages={proposals:['▣','Propostas comerciais','Revise os rascunhos gerados pelo assistente e defina valores antes de enviar.'],dashboard:['◫','Visão geral','Acompanhe os indicadores e a operação da sua empresa.'],chat:['◎','Caixa de entrada','Gerencie conversas, automação e encaminhamentos em um só lugar.'],history:['◷','Histórico','Consulte atendimentos e as transferências registradas.'],products:['▣','Produtos','Cadastre os produtos e o conhecimento comercial.'],services:['◇','Serviços','Descreva os serviços, valores, prazos e setores.'],stock:['▤','Estoque','Controle a disponibilidade real e consulte as movimentações.'],knowledge:['✧','Base de conhecimento','Ensine o assistente sobre sua empresa com informações verificadas.'],sectors:['▦','Setores','Organize filas e responsabilidades da sua equipe.'],team:['♙','Equipe','Autorize contas individuais para cada setor.'],crm:['♧','Cadastro de clientes','Gerencie contatos comerciais, dados cadastrais e propostas.'],clients:['♧','Acessos de clientes','Gerencie o acesso ao portal de atendimento.'],luiza:['✦','Assistente virtual','Identidade, comportamento e automação por canal.'],legacy:['↗','Histórico WhatsApp','Consulte as conversas armazenadas no módulo anterior.'],profile:['○','Meu perfil','Confira os dados e as permissões da sua conta.']};
 let initialSearch='',currentCompanyName='';
@@ -341,7 +341,7 @@ async function chat(p,history,revision){
  search.oninput=()=>{activeSearch=search.value.toLowerCase().trim();drawList()};
  async function fetchList(){
   if(fetching)return;fetching=true;
-  try{const all=[];let last=0;for(let i=0;i<threadPages;i++){const rows=await list('luiza_threads',{select:columns,...scope(),order:'updated_at.desc,id.desc',limit:String(limit),offset:String(i*limit)});all.push(...rows);last=rows.length;if(last<limit)break}
+  try{const all=[];let last=0;for(let i=0;i<threadPages;i++){const rows=await list('luiza_threads',{select:columns,...scope(),...(staff&&!history?{status:'not.in.(RESOLVED,CLOSED)'}:{}),order:'updated_at.desc,id.desc',limit:String(limit),offset:String(i*limit)});all.push(...rows);last=rows.length;if(last<limit)break}
   if(rev!==revision)return;threads=[...new Map(all.map(t=>[t.id,t])).values()];more.hidden=last!==limit;
   const sig=JSON.stringify(threads);if(sig!==listSignature){listSignature=sig;drawList()}void refreshMetrics()
   }finally{fetching=false}
@@ -392,14 +392,19 @@ async function chat(p,history,revision){
   if(canClaim)add(controls,'p','O assistente continua disponível até um atendente assumir.','sub');
   if(!ended&&(owner||(isAdmin()&&!t.assigned_to))){const opts=sectorsList.filter(([code])=>code!==t.sector);const s=select(controls,'Transferir para',opts,opts[0]?.[0]);btn(controls,'Transferir',()=>route('transfer',s.value),'secondary');if(t.sector!=='ATENDIMENTO'||owner)btn(controls,'Devolver à automação',()=>route('return_ai'),'ghost')}
   if(!ended&&t.sector!=='ATENDIMENTO'&&t.assigned_to&&(owner||isAdmin()))btn(controls,'Liberar conversa',()=>route('release'),'ghost');
-  if(owner)btn(controls,'Resolver atendimento',()=>route('resolve'),'secondary');
+  if(owner){
+   btn(controls,'Concluir atendimento',()=>route('resolve'),'secondary');
+   btn(controls,'Encerrar atendimento',()=>route('close'),'ghost');
+   add(controls,'p','As duas opções avisam o cliente e movem o chat para o histórico.','sub');
+  }
+  if(staff&&t.status==='WAITING')add(controls,'p','Se o cliente não responder em 2 horas, o atendimento será encerrado automaticamente.','sub');
   if(ended&&(isAdmin()||(eligible(t)&&t.assigned_to===me.user_id)))btn(controls,'Reabrir atendimento',()=>route('reopen'),'secondary');
   add(ctx,'h3','Histórico de movimentações');if(!events.length)add(ctx,'p','Nenhuma movimentação.','sub');
   for(const x of events){const ev=add(ctx,'div',null,'event');add(ev,'strong',x.actor_name);add(ev,'div',x.detail);add(ev,'small',dt(x.created_at))}
  }
  async function route(action,sector=null){
   const id=selected;if(!id||routeBusy)return;routeBusy=true;
-  try{await rpc('luiza_route_thread',{p_thread:id,p_action:action,p_sector:sector});await fetchList();if(selected===id){signature='';await updateThread()}note('Atendimento atualizado.')}catch(e){note(error(e));signature='';await updateThread()}finally{routeBusy=false}
+  try{await rpc('luiza_route_thread',{p_thread:id,p_action:action,p_sector:sector});await fetchList();if(selected===id){signature='';await updateThread()}note(action==='resolve'?'Atendimento concluído.':action==='close'?'Atendimento encerrado.':'Atendimento atualizado.')}catch(e){note(error(e));signature='';await updateThread()}finally{routeBusy=false}
  }
  function showAiProgress(t,s){if(!aiProgress)return;clear(aiProgress);aiProgress.hidden=true;if(!staff||!s||t.channel!=='whatsapp'||closed(t)||t.assigned_to||!((t.sector==='ATENDIMENTO'&&!t.ai_paused)||waitingSector(t))||!s.ai_enabled||!s.auto_whatsapp_enabled)return;const state=s.job_state;if(state!=='QUEUED'&&state!=='RUNNING'&&state!=='FAILED')return;aiProgress.hidden=false;const avatar=add(aiProgress,'img');avatar.src='/brand-v4.webp';avatar.alt='';const missing=['not_configured','unavailable','error','disabled'].includes(s.worker_state);add(aiProgress,'span',state==='FAILED'?(s.review_required?'Resposta retida após 15 min. Confira o histórico e assuma a conversa.':'Envio não confirmado. Revise o histórico antes de responder.'):missing?assistantName+' · serviço indisponível':state==='RUNNING'?assistantName+' · processando resposta':assistantName+' · resposta na fila');aiProgress.classList.toggle('processing',state==='RUNNING'&&!missing)}
  async function updateThread(older=false){
@@ -412,7 +417,7 @@ async function chat(p,history,revision){
    let day='';for(const m of msg.rows.reverse()){
     const d=dt(m.created_at).split(',')[0];if(d!==day){day=d;add(messagesPanel,'div',day,'chat-day')}
     const out=staff?m.author_role!=='client':m.author_role==='client';const item=add(messagesPanel,'article',null,'bubble'+(out?' out':'')+(m.internal?' note':'')+(m.author_role==='ai'?' ai-message':''));
-    const heading=m.internal?'NOTA INTERNA — '+m.author_name:m.wa_origin==='history'&&m.author_role!=='client'?'Empresa - histórico':m.author_role==='ai'?(m.author_name==='Luiza'?'Luiza - Atendimento':m.author_name||'Assistente virtual'):m.author_role==='client'?m.author_name.toUpperCase():m.author_name==='Lucas - CEO'?m.author_name:(labelSector(m.author_sector)||'Equipe').toUpperCase()+' — '+m.author_name;
+    const heading=m.internal?'NOTA INTERNA — '+m.author_name:m.author_role==='system'?'Atendimento':m.wa_origin==='history'&&m.author_role!=='client'?'Empresa - histórico':m.author_role==='ai'?(m.author_name==='Luiza'?'Luiza - Atendimento':m.author_name||'Assistente virtual'):m.author_role==='client'?m.author_name.toUpperCase():m.author_name==='Lucas - CEO'?m.author_name:(labelSector(m.author_sector)||'Equipe').toUpperCase()+' — '+m.author_name;
     add(item,'strong',heading);if(m.wa_image_id){renderWhatsAppPhoto(item,m,()=>rev===revision&&selected===id&&serial===epoch);const caption=m.body.replace(/^\[Imagem\]\s*/,'');if(caption)add(item,'div',caption,'body')}else add(item,'div',m.body,'body');const foot=add(item,'div',null,'bubble-footer');add(foot,'time',dt(m.created_at).split(',').at(-1)?.trim()||'');if(m.wa_status&&m.author_role!=='client'){const titles={accepted:'Aceita',sent:'Enviada',delivered:'Entregue',read:'Lida',failed:'Falhou'};const tick=add(foot,'span',m.wa_status==='read'||m.wa_status==='delivered'?'✓✓':m.wa_status==='sent'?'✓':m.wa_status==='failed'?'!':'○','message-state '+m.wa_status);tick.title=titles[m.wa_status]||m.wa_status;tick.setAttribute('aria-label',tick.title)}if(m.wa_origin==='history')add(foot,'small','Histórico importado')
    }
    if(!msg.rows.length)empty(messagesPanel,'Nenhuma mensagem registrada.');
