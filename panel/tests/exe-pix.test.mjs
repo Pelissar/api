@@ -79,3 +79,31 @@ test('checkout runs without a model, checks the lease and stops on takeover',asy
   assert.equal(count,takeover?0:1);assert.equal(r.state,takeover?'cancelled':'accepted');
  }
 });
+
+import {readFileSync} from 'node:fs';
+import vm from 'node:vm';
+test('initial request, masked company view and management-only approval controls',async()=>{
+ class Element{
+  constructor(tag){this.tag=tag;this.nodes=[]}
+  setAttribute(key,value){this[key]=value}
+  append(...children){this.nodes.push(...children)}
+  replaceChildren(){this.nodes=[]}
+  all(){return [this,...this.nodes.flatMap(n=>n.all())]}
+ }
+ const s=readFileSync('public/gestao.js','utf8');
+ const runtime=vm.createContext({document:{createElement:tag=>new Element(tag)},URLSearchParams});
+ vm.runInContext(s.slice(s.indexOf('const el='),s.indexOf('function stat('))+readFileSync('public/exe-pix.js','utf8'),runtime);
+ const view=async(management,state)=>{
+  const root=new Element('main');
+  runtime.rpc=async(name,args)=>{
+   assert.equal(name,'exe_pix_registry');assert.equal(args.p_tenant,'tenant-A');
+   return {state,kind:'CPF',legal:pix.name,bank:pix.bank,doc:management?pix.key:null,suffix:pix.key.slice(-4)};
+  };
+  await runtime.pixPanel(root,'tenant-A',management);
+  return root.all().map(x=>x.textContent||'').join(' ');
+ };
+ assert.match(await view(false,'empty'),/Solicitar aprovação/);
+ const masked=await view(false,'approved');assert.ok(!masked.includes(pix.key));assert.doesNotMatch(masked,/Autorizar Pix|Substituir cadastro/);
+ assert.match(await view(true,'pending'),/Autorizar Pix/);
+ assert.match(await view(true,'approved'),/Suspender chave/);
+});
