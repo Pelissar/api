@@ -70,7 +70,7 @@ export async function epsonStep({hist,j,rpc,preferences={}}){
   return result('O EpsonDesk é para impressoras Epson. Vou encaminhar sua dúvida ao suporte.','done','SUPORTE');
  if(active&&!mention(query)&&/\b(site|loja virtual|sistema de gestao|erp|outra coisa|pdv|exe ai|outro assunto)\b/.test(query))return null;
  if(ctx.stage==='issued'&&!found&&!monthly&&!forever){
-  if(/\b(reenvia|reenviar|novo pix|outra vez|novamente|nao paguei|nao recebi)\b/.test(msg))return result('Quer solicitar novamente o Pix do EpsonDesk para a '+model+', licença '+plans[plan]+'? Se ainda não pagou, responda “confirmo”.','confirm');
+  if(/\b(reenvia|reenviar|reenvie|reenviar o pix|novo pix|outro pix|outra vez|novamente|de novo|denovo|nao paguei|nao recebi|copia e cola|copia e cole|pix copia|manda o pix|envia o pix)\b/.test(msg))return result('Posso reenviar o QR Code e o Pix Copia e Cola do EpsonDesk para a '+model+', licença '+plans[plan]+'. Se ainda não pagou, responda “confirmo”. Se já pagou, envie só o comprovante.','confirm');
   return result('Se já fez o Pix do EpsonDesk, envie o comprovante para a equipe conferir. Não pague duas vezes. Para pedir o QR novamente, escreva “reenviar”.','done','FINANCEIRO');
  }
  if(/\b(ativar|instalar|renovar|ativacao|renovacao|pellic)\b/.test(query)&&!monthly&&!forever){

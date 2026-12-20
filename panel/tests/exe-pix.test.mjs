@@ -136,3 +136,13 @@ test('EVP checkout has separate QR and identical standalone WhatsApp payment cod
   assert.throws(()=>copyMessage({kind:'pix_copy',pix_copy:{...pix,key}}));
  }
 });
+
+test('resend after key rotation preserves the model and price and requires fresh confirmation',async()=>{
+ for(const msg of ['Envia de novo','Pode mandar denovo?','Reenvie o QR','Pix copia e cola']){
+  const a=await step(msg,{stage:'issued',model:'L396',plan:'lifetime',same_key:false});
+  assert.equal(a.step.stage,'confirm');assert.match(a.reply,/Pix Copia e Cola.*L396.*55,90.*confirmo/);
+  assert.equal(a.sector,null);
+  assert.equal((await step('confirmo',{...a.step,same_key:true})).step.stage,'issued');
+  assert.notEqual((await step('confirmo',{...a.step,same_key:false})).step.stage,'issued');
+ }
+});
