@@ -1,3 +1,4 @@
+import {epsonStep,pixMessage} from './epsondesk.mjs';
 import {processAttachment,attachmentKind,attachmentFallback} from './exe-multimedia.mjs';
 import {createWebResearch,publicQuery} from './exe-web-search.mjs';
 import {contextQuery} from './exe-context.mjs';
@@ -46,7 +47,7 @@ export async function runQueue({env=process.env,fetcher=fetch,channels:providedC
  try{j=await rpc('luiza_wa_claim',{});if(!j)return {state:'empty'}}catch(e){say('unavailable',safeReason(e));return {state:'unavailable'}}
  const finish=(provider,error,retry)=>rpc('luiza_wa_finish',{p_id:j.id,p_lease:j.lease,p_provider_id:provider,p_error:error,p_retry:retry});
  try{
-  let body=j.body,handoff=j.handoff,proposal=null;
+  let body=j.body,handoff=j.handoff,proposal=null,step=null;
   if(j.kind==='ai'&&!body){
    const key=env.OPENAI_API_KEY?.trim();if(!key)throw Error('openai_key_missing');
    const [prefs,hist,catalog,knowledge,threads,proposals]=await Promise.all([
@@ -67,7 +68,9 @@ export async function runQueue({env=process.env,fetcher=fetch,channels:providedC
    const latestClient=hist.find(m=>m.author_role==='client'&&m.wa_origin!=='history');
    const pref=prefs[0], marker=attachmentKind(latestClient);
    let answer,attachment=null;
-   if(publicQuery(latestClient.body).requested){
+   const shop=await epsonStep({hist,j,rpc});
+   if(shop){answer=shop;step=shop.step}
+   else if(publicQuery(latestClient.body).requested){
     const search=createWebResearch({job:j,tenantId:j.tenant_id,enabled:pref.wa_search_limit>0,channel:'whatsapp',rpc,key,fetcher});
     answer=await search(latestClient.body,{maxChars:pref.max_reply_chars});
    }else if(marker){
@@ -93,12 +96,25 @@ export async function runQueue({env=process.env,fetcher=fetch,channels:providedC
     try{answer=await generateReply({...replyOptions,imageInput})}catch(e){if(attachment){answer=attachmentFallback(waiting)}else if(!imageInput||!/^openai_http_(400|413|415|422)$/.test(String(e?.message)))throw e;else answer=await generateReply(replyOptions);}
    }
    body=answer.reply;handoff=answer.sector;proposal=answer.proposal;
+   // Never let a model or knowledge article provide account numbers for a Pix.
+   if(!step && (/000201.{0,70}br[.]gov[.]bcb[.]pix/i.test(body)||/\bpix\b|chave de pagamento|qr ?code/i.test(body)&&/(?:\d[ .\/-]?){8,}|@|https?:|chave.{0,18}[:=]|[0-9a-f]{8}-[0-9a-f]{4}/i.test(body))){
+    body='Vou chamar o Financeiro para conferir os dados de pagamento. Aguarde a confirmação da equipe.';handoff='FINANCEIRO';proposal=null;
+   }
   }
-  const prepared=proposal?await rpc('luiza_wa_prepare_proposal',{p_id:j.id,p_lease:j.lease,p_proposal:proposal}):await rpc('luiza_wa_prepare',{p_id:j.id,p_lease:j.lease,p_body:body??null,p_handoff:handoff??null});
+  const prepared=step||j.kind==='ai'&&j.body?.includes('EpsonDesk')?
+   await rpc('exe_pix_prepare',{p_id:j.id,p_lease:j.lease,p_body:body,p_handoff:handoff??null,p_step:step}):proposal?await rpc('luiza_wa_prepare_proposal',{p_id:j.id,p_lease:j.lease,p_proposal:proposal}):await rpc('luiza_wa_prepare',{p_id:j.id,p_lease:j.lease,p_body:body??null,p_handoff:handoff??null});
   if(!prepared)return {state:'cancelled'};
   const matched=channels.filter(c=>c.phone_number_id===prepared.phone_number_id);
   if(matched.length!==1)throw Error('channel_unavailable');
-  const providerId=await sendText(matched[0],prepared,fetcher);
+  const outbound=prepared.pix?pixMessage(prepared):prepared;
+  let providerId;
+  try{providerId=await sendText(matched[0],outbound,fetcher)}
+  catch(err){
+   // Only an explicit rejection of the media request can use the text fallback.
+   if(!outbound.qrLink||!/^provider_http_400_code_(100|131051|131053)(?:_|$)/.test(safeReason(err)))throw err;
+   const {qrLink,...text}=outbound;
+   providerId=await sendText(matched[0],{...text,body:text.body+'\n\nAbrir QR Code (link disponível por 30 minutos)\n'+qrLink},fetcher);
+  }
   const saved=await finish(providerId,null,false);
   if(saved!==true)throw Error('database_confirmation_missing');
   say('accepted',null);return {state:'accepted'};

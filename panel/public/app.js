@@ -711,6 +711,7 @@ async function prefs(p){
   if(!data.assistant_name||!data.assistant_title)throw Error('Informe o nome e o cargo do assistente.');
   const saved=await write('luiza_preferences','PATCH',scope(),data);assistantName=saved.assistant_name;assistantTitle=saved.assistant_title;void refreshAiSidebar(true);note('Configurações salvas.');
  }catch(e){note(error(e))}finally{save.disabled=false}};
+ if(isAdmin())void pixPanel(p,me.tenant_id,false);
  const preview=box(p,'Laboratório de atendimento','Teste as configurações salvas e o conhecimento da empresa. Utiliza a OpenAI, sem enviar mensagens.');
  const question=field(preview,'Mensagem de teste','textarea','');question.maxLength=1600;const result=add(preview,'div',null,'preview-result');
  btn(preview,'Testar resposta',async e=>{if(!question.value.trim()){note('Digite uma mensagem de teste.');return}const b=e.currentTarget;b.disabled=true;clear(result);add(result,'p','Gerando resposta…');try{const data=await localApi('luiza',{mode:'preview',prompt:question.value.trim()});clear(result);add(result,'strong',assistantName+' - '+assistantTitle);add(result,'p',data.reply,'text-wrap');info(result,'Encaminhamento',data.sector?labelSector(data.sector):'Não necessário','neutral')}catch(e){clear(result);add(result,'p',error(e),'error')}finally{b.disabled=false}},'primary');
