@@ -48,6 +48,9 @@ function conversationalTurn(history, preferences, existingProposal, proposalEnab
  const financeRoute=waiting?(!inFinance&&proposalSent===true?'FINANCEIRO':null):'FINANCEIRO';
  const financeText=inFinance?'Seu atendimento está na fila do Financeiro para essa conferência.':financeRoute?'Vou encaminhar ao Financeiro para conferir.':'A equipe precisa conferir a proposta antes de confirmar.';
  if(!text)return {kind:'normal',latest:[],stale,result:null};
+ if(/^(?:ops[, ]*|desculpa[, ]*)?(?:errei (?:o |seu )?nome|escrevi (?:o |seu )?nome errado)\b/.test(text)){
+  return {kind:'name',latest,stale,result:result('Sem problema! Aqui é '+String(preferences.assistant_name||'Luiza').slice(0,48)+'.')};
+ }
  if(identityAsked){
   const name=String(preferences.assistant_name||'Luiza').slice(0,48);
   return {kind:'identity',latest,stale,result:result('Sou '+name+', a assistente de IA do atendimento. Posso ajudar por aqui ou, se preferir, encaminhar para a equipe.')};

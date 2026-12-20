@@ -1,3 +1,4 @@
+import {aftercare,delivery} from './ed-aftercare.mjs';
 import {epsonStep,pixMessage} from './epsondesk.mjs';
 import {processAttachment,attachmentKind,attachmentFallback} from './exe-multimedia.mjs';
 import {createWebResearch,publicQuery} from './exe-web-search.mjs';
@@ -68,7 +69,7 @@ export async function runQueue({env=process.env,fetcher=fetch,channels:providedC
    const latestClient=hist.find(m=>m.author_role==='client'&&m.wa_origin!=='history');
    const pref=prefs[0], marker=attachmentKind(latestClient);
    let answer,attachment=null;
-   const shop=await epsonStep({hist,j,rpc});
+   const shop=await aftercare({j,hist,rpc,key,fetcher,channels})||await epsonStep({hist,j,rpc,preferences:pref});
    if(shop){answer=shop;step=shop.step}
    else if(publicQuery(latestClient.body).requested){
     const search=createWebResearch({job:j,tenantId:j.tenant_id,enabled:pref.wa_search_limit>0,channel:'whatsapp',rpc,key,fetcher});
@@ -106,7 +107,7 @@ export async function runQueue({env=process.env,fetcher=fetch,channels:providedC
   if(!prepared)return {state:'cancelled'};
   const matched=channels.filter(c=>c.phone_number_id===prepared.phone_number_id);
   if(matched.length!==1)throw Error('channel_unavailable');
-  const outbound=prepared.pix?pixMessage(prepared):prepared;
+  const outbound=j.kind==='delivery'?await delivery({prepared,j,rpc,service,url:URL,fetcher}):prepared.pix?pixMessage(prepared):prepared;
   let providerId;
   try{providerId=await sendText(matched[0],outbound,fetcher)}
   catch(err){

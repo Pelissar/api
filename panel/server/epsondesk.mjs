@@ -6,7 +6,7 @@ const prices='A licença mensal custa R$ 25,90 e a vitalícia custa R$ 55,90.';
 const plans={monthly:'mensal de R$ 25,90',lifetime:'vitalícia de R$ 55,90'};
 const consent=/^(?:sim|confirmo|confirmado|pode (?:mandar|enviar|gerar)(?: (?:o |a )?(?:pix|qr ?code|chave))?|(?:manda|envia|quero|me manda|me envia) (?:o |a )?(?:pix|qr ?code|chave)(?: pix)?|pix)(?: por favor)?[.!, ]*$/;
 const mention=s=>product.test(s)||modelRx.test(s)&&/reset|impressora/.test(s);
-export async function epsonStep({hist,j,rpc}){
+export async function epsonStep({hist,j,rpc,preferences={}}){
  const rows=hist.filter(m=>!m.internal&&m.wa_origin!=='history');
  if(rows[0]?.author_role!=='client'||rows[0].id!==j.source_id)return null;
  const msg=norm(rows[0].body);
@@ -21,24 +21,49 @@ export async function epsonStep({hist,j,rpc}){
  const ctx=await rpc('exe_pix_context',{p_id:j.id,p_lease:j.lease});
  if(!ctx)return null;
  const active=ctx.stage&&ctx.stage!=='done';
- if(!mention(query)&&!active)return null;
+ const nameFix=/^(?:ops[, ]*|desculpa[, ]*)?(?:errei (?:o |seu )?nome|escrevi (?:o |seu )?nome errado)\b/.test(msg);
+ const lastClient=rows.slice(1,6).find(r=>r.author_role==='client');
+ const knows=!/como |passo a passo|quanto |qual |preco|valor|comprar|paguei|problema|erro |nao liga|nao imprime/.test(query)&&/\b(conteudo|conhece|aprendeu|sabe (?:sobre|fazer)|ja sabe|ja tem (?:as )?informacoes|ja tem (?:o )?manual|treinada)\b/.test(query);
+ const followup=/\b(reset|almofadas?|contadores?|ativacao|licenca|instalar|backup|passo a passo|como funciona)\b/.test(msg);
+ if(!mention(query)&&!active&&!nameFix&&!knows&&!followup&&!modelRx.test(msg)&&!(/^(?:mensal|vitalicia|qual (?:o )?(?:valor|preco).*|quanto custa.*)$/.test(msg)&&/epsondesk/i.test(prev?.body||'')))return null;
  const result=(reply,stage='done',sector=null)=>({reply,sector,step:{stage,model,plan}});
  const found=query.match(modelRx)?.[1]?.replace(/ /g,'').toUpperCase();
  let model=found||(active?ctx.model:null);
  const monthly=/\b(mensal|mes|mensalidade|temporaria|25[,.]90)\b/.test(msg)||/^(?:opcao )?1$/.test(msg);
  const forever=/\b(vitalici[ao]|permanente|pra sempre|55[,.]90)\b/.test(msg)||/^(?:opcao )?2$/.test(msg);
  let plan=monthly&&forever?null:monthly?'monthly':forever?'lifetime':active?ctx.plan:null;
+ if(nameFix){
+  const name=String(preferences.assistant_name||'Luiza').slice(0,48);
+  const resume=mention(norm(lastClient?.body))||/epsondesk/i.test(prev?.body||'');
+  const answered=/ler contadores|leitura dos contadores|manual da vers/i.test(prev?.body||'');
+  return {reply:'Sem problema! Aqui é '+name+'.'+(resume&&!active&&!answered?' Sim, já tenho o conteúdo do EpsonDesk. Posso te orientar no reset das almofadas, na instalação e na ativação. Qual é a sua dúvida?':resume?' Podemos continuar com o EpsonDesk.':''),
+   sector:null,...(active&&['plan','model'].includes(ctx.stage)?{step:{stage:ctx.stage,model,plan}}:{})};
+ }
+ if(knows)
+  return result('Sim! Já tenho o manual do EpsonDesk. Posso te orientar na leitura dos contadores, no reset das almofadas e na ativação da licença. Qual parte você quer ver?','done');
+ if(/\b(nao quero comprar|so (?:queria|quero) (?:saber|entender|tirar))\b/.test(query)&&/como|funciona|reset|duvida/.test(query))return null;
  if(/\b(nao quero|cancelar|cancela|desisti|deixa pra la|pare|parar|nao preciso)\b/.test(query)||/^nao[.! ]*$/.test(msg))
   return result('Tudo bem, não vou seguir com a compra do EpsonDesk. Se precisar, é só chamar.');
  if(!/\b(nao|ainda vou|como)\b/.test(query)&&/\b(ja paguei|paguei|enviei o pix|fiz (?:o )?pix|comprovante|pagamento feito|ja fiz o pagamento|transferi|codigo da maquina)\b/.test(query)||ctx.stage==='issued'&&rows[0].wa_image_id)
   return result('Vou encaminhar ao Financeiro para conferir o crédito do EpsonDesk. A equipe faz a entrega digital após a confirmação. Se já instalou o programa, use “Copiar código” na tela de ativação e envie o código deste computador.','done','FINANCEIRO');
- if(/\b(atendente|quero falar com|suporte|erro de ativacao|estorno|reembolso|ja comprei|tecnico|financeiro|desconto|parcelar|outra chave|troca[ra]? (?:o |a )?(?:chave|cpf|pix)|android|celular|macos|linux|iphone|sem windows|nao tenho windows|nao uso windows)\b/.test(query))
+ if(/\b(estorno|reembolso|financeiro|desconto|parcelar|outra chave|troca[ra]? (?:o |a )?(?:chave|cpf|pix))\b/.test(query))
+  return result('Vou pedir ao Financeiro para verificar sua solicitação sobre o EpsonDesk.','done','FINANCEIRO');
+ if(/\b(atendente|quero falar com|suporte|erro de ativacao|ja comprei|tecnico)\b/.test(query))
+  return result('Vou deixar sua solicitação sobre o EpsonDesk com o Suporte. Se apareceu algum erro, pode enviar a mensagem que está na tela?','done','SUPORTE');
+ if(/\b(android|celular|macos|linux|iphone|sem windows|nao tenho windows|nao uso windows)\b/.test(query))
   return result('O EpsonDesk funciona no Windows. Vou encaminhar sua dúvida para a equipe antes de qualquer pagamento.','done','SUPORTE');
- if(!ctx.sales)return result('A equipe já foi chamada e pode orientar você sobre o EpsonDesk. Aguarde a conferência antes de pagar.');
+ if(/\b(como (?:ler|vejo|ver|consultar)|onde (?:vejo|leio))\b/.test(msg)&&/contador|contadores|almofada/.test(query))
+  return result('Conecte a Epson ao computador e clique em “Ler contadores” no EpsonDesk. Cada barra mostra o uso de uma almofada. Não some os percentuais. Qual leitura apareceu aí?');
+ if(/\b(como (?:instalar|instalo)|instalacao|extrair|descompactar)\b/.test(msg))
+  return result('No Windows, extraia todo o ZIP ou RAR. Execute Instalar-EpsonDesk.msi ou, se o pacote veio com a pasta Cliente, abra PelissarEpsonDesk.exe nela. Na tela de ativação, clique em “Copiar código”. Se já comprou a licença, envie o ID da máquina ao Suporte.');
+ if(!ctx.sales)return result('Posso te explicar o EpsonDesk enquanto você aguarda. Você quer saber sobre o reset, a instalação ou a licença?');
+ if(/\b(como (?:eu )?(?:faco|fazer|usar|realizar|reseto|resetar)|passo a passo|procedimento|como funciona o reset)\b/.test(msg)&&/reset|almofada|contador/.test(query))
+  return result('Para fazer o reset no EpsonDesk, primeiro revise as almofadas. O programa só altera o contador. Confira o modelo, salve um backup e abra “Reset das almofadas”. Selecione apenas as peças revisadas. Depois, reconecte a impressora e use “Conferir último reset”.'+(model?' Em que etapa você está?':' Qual é o modelo da sua Epson?'),'done');
  if(/\b(nao imprime|papel preso|falha mecanica|nao liga|nao conecta|vazamento|vazando|entupida|erro fatal)\b/.test(query))
   return result('O reset do contador de almofadas pode não resolver esse problema. Vou chamar o suporte para avaliar sua Epson antes da compra.','done','TECNICO');
  if(/\b(como funciona|o que faz|pra que serve|para que serve|o que e o epsondesk|o que e esse)\b/.test(query))
   return result('O EpsonDesk permite ler os contadores e fazer o reset após a manutenção das almofadas. Funciona no Windows por USB ou rede local. Alguns recursos dependem do modelo e firmware. '+prices+(model?' Qual licença você prefere?':' Qual é o modelo da sua Epson?'),model?'plan':'model');
+ if(/\b(backup|diagnostico|firmware|scanner|usb|rede local|conexao|wifi|wi-fi|limpeza|tinta|cartucho|tanque|como|onde|por que)\b/.test(msg)&&!/comprar|preco|valor|quanto|ativar|ativacao|instalar|licenca|pix/.test(msg))return null;
  if(!ctx.enabled)return result('Vou pedir à equipe que confira a disponibilidade do EpsonDesk antes do pagamento.','done','SUPORTE');
  if(/\b(hp|canon|brother|samsung|lexmark)\b/.test(query))
   return result('O EpsonDesk é para impressoras Epson. Vou encaminhar sua dúvida ao suporte.','done','SUPORTE');
@@ -65,6 +90,6 @@ export function pixMessage(prepared){
  if(!p||!/^([0-9]{11}|[0-9]{14})$/.test(p.key)||!/^ED[A-F0-9]{20}$/.test(p.txid)||!/^([a-f0-9]{8}-[a-f0-9]{4}-4[a-f0-9]{3}-[89ab][a-f0-9]{3}-[a-f0-9]{12})$/.test(p.token)||![2590,5590].includes(p.cents))throw Error('invalid_message');
  const plan=p.cents===2590?'monthly':'lifetime';
  if(!prepared.body.includes(plans[plan]))throw Error('invalid_message');
- const body=['EpsonDesk · licença '+plans[plan],'','Chave Pix ('+(p.key.length===11?'CPF':'CNPJ')+')',p.key,'Titular: '+p.name,'Banco: '+p.bank,'Pedido: '+p.txid,'','Confira o titular e o valor no aplicativo do banco. Se os dados forem diferentes, não pague. Após o Pix, envie o comprovante por aqui. A equipe confere o crédito e faz a entrega digital.'].join('\n');
+ const body=['EpsonDesk · licença '+plans[plan],'','Chave Pix ('+(p.key.length===11?'CPF':'CNPJ')+')',p.key,'Titular: '+p.name,'Banco: '+p.bank,'Pedido: '+p.txid,'','Confira o titular e o valor no aplicativo do banco. Se os dados forem diferentes, não pague. Após o Pix, envie o comprovante por aqui em imagem ou PDF. Assim que a equipe confirmar o crédito, envio o download e ajudo na ativação.'].join('\n');
  return {...prepared,body,qrLink:'https://zbqyqdabnsgptgnffoum.supabase.co/functions/v1/exe-pix-qr/'+p.token+'.png'};
 }
