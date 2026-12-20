@@ -1,7 +1,7 @@
 'use strict';
 // Only the server decides who may read, replace, approve or suspend a recipient.
 async function pixPanel(parent,tenant,management){
- const card=box(parent,'Pix para vendas digitais','Use o CPF ou CNPJ cadastrado como chave Pix. O nome precisa coincidir com o titular do documento e da conta bancária.');
+ const card=box(parent,'Pix para vendas digitais','O CPF ou CNPJ identifica o titular da conta. A Gestão pode autorizar uma chave aleatória para as lojas com envio automático.');
  const area=add(card,'div'), notice=add(card,'p',null,'notice');
  notice.setAttribute('role','status');
  const message={stale:'O registro mudou. Abra o cadastro novamente.',doc:'Confira o tipo e os dígitos do CPF ou CNPJ.',identity:'Confira o nome completo, titular, banco e cidade sem acentos.',verify:'Confira o titular e o documento com o cadastro e o comprovante do banco.',in_use:'Chave indisponível para aprovação. Revise o cadastro.'};
@@ -27,9 +27,9 @@ async function pixPanel(parent,tenant,management){
  function editor(){
   clear(area);
   const f=add(area,'form',null,'formgrid');
-  const kind=select(f,'Tipo da chave',[['CPF','CPF'],['CNPJ','CNPJ']],current.kind||'CPF');
+  const kind=select(f,'Documento do titular',[['CPF','CPF'],['CNPJ','CNPJ']],current.kind||'CPF');
   const legal=input(f,'Nome civil completo ou razão social',current.legal);
-  const doc=input(f,'Documento do cadastro e chave Pix',current.doc,18);doc.inputMode='numeric';
+  const doc=input(f,'CPF ou CNPJ do titular',current.doc,18);doc.inputMode='numeric';
   const holder=input(f,'Nome do titular conforme o banco');
   const bank=input(f,'Banco',current.bank,80), city=input(f,'Cidade sem acentos',current.city,15);
   if(current.state!=='empty')add(f,'p','Ao substituir, a chave anterior será desativada. A nova chave exigirá outra aprovação.','notice wide');
@@ -45,6 +45,7 @@ async function pixPanel(parent,tenant,management){
   add(area,'p',({pending:'Aguardando conferência',approved:'Chave aprovada',blocked:'Chave suspensa'})[r.state],'notice');
   add(area,'p',[r.legal,r.bank,r.kind+' '+(management?r.doc:'•••• '+r.suffix),r.city].join(' · '));
   if(!management){add(area,'p','Para alterar a chave, entre em contato com a administração da EXE AI.');return}
+  if(r.state==='approved')void pixRandomKey(area,tenant,r);
   if(r.state==='pending'){
    const f=add(area,'form',null,'formgrid');
    const nm=input(f,'Titular no comprovante bancário'),doc=input(f,'CPF ou CNPJ do titular conferido', '',18);
@@ -139,4 +140,40 @@ async function edOrderPanel(parent,t,refresh){
    }catch(err){hint.textContent=err.message;submit.disabled=false}
   };
  }catch{if(section.isConnected)add(section,'p','Não foi possível consultar o pedido.','sub')}
+}
+
+// Only management may change a verified store's payment destination.
+async function pixRandomKey(area,tenant,recipient){
+ const root=add(area,'div',null,'wide');
+ try{
+  const data=await rpc('exe_pix_random_key',{p_tenant:tenant});
+  if(!data)return;
+  const state=add(root,'p',data.suffix?'Pix Copia e Cola e QR Code ativos com chave aleatória terminada em '+data.suffix+'.':data.version?'Envio suspenso até conferir a chave aleatória deste titular.':'Atenção! O documento é usado como chave e aparece no Pix desta loja.','notice');
+  const form=add(root,'form',null,'formgrid');form.hidden=true;
+  const open=btn(root,data.suffix?'Trocar chave aleatória':'Cadastrar chave aleatória',()=>{form.hidden=false;open.hidden=true},'secondary');
+  add(form,'p','Use a chave aleatória da conta de '+recipient.legal+' no banco '+recipient.bank+'. O app do pagador pode mostrar o nome e parte do documento.','wide');
+  const keyField=label=>{
+   const k=field(form,label,'text','',true);
+   k.required=true;k.autocomplete='off';k.spellcheck=false;k.minLength=36;k.maxLength=36;
+   return k;
+  };
+  const key=keyField('Chave aleatória do banco (36 caracteres)'),again=keyField('Confirme a chave aleatória');
+  const verified=check(form,'Conferi no banco que a chave pertence ao titular e à conta aprovados. Autorizo os novos envios por essa chave.',false);
+  verified.required=true;
+  const save=add(form,'button','Autorizar Pix Copia e Cola e QR Code','primary wide');save.type='submit';
+  btn(form,'Cancelar',()=>{form.reset();form.hidden=true;open.hidden=false},'ghost');
+  form.onsubmit=async e=>{
+   e.preventDefault();if(save.disabled||!verified.checked)return;
+   if(!/^[a-f0-9]{8}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{12}$/i.test(key.value)||key.value.toLowerCase()!==again.value.toLowerCase()){
+    state.textContent='Confira as duas chaves aleatórias, incluindo os hífens.';return;
+   }
+   save.disabled=true;
+   try{
+    const row=await rpc('exe_pix_random_key',{p_tenant:tenant,p_data:{recipient:data.recipient,version:data.version,key:key.value,confirm_key:again.value,verified:true}});
+    if(!row?.suffix)throw Error('invalid');
+    form.reset();root.remove();await pixRandomKey(area,tenant,recipient);
+   }catch{state.textContent='Chave não autorizada. Reabra a empresa e confira a conta e a chave.'}
+   finally{save.disabled=false}
+  };
+ }catch{add(root,'p','Não foi possível consultar a chave aleatória.','notice')}
 }

@@ -1,3 +1,4 @@
+import {brcode,isEvp} from '../edge/exe-pix-qr/brcode.mjs';
 // Fixed checkout. Only the private store and an accepted confirmation step can issue a Pix.
 const norm=s=>String(s||'').normalize('NFD').replace(/[\u0300-\u036f]/g,'').toLowerCase().trim();
 const product=/\b(?:epson(?:\s*desk)?|almofadas?|reset(?:ar)? (?:da |de |a )?impressora)\b/;
@@ -87,9 +88,16 @@ export async function epsonStep({hist,j,rpc,preferences={}}){
 
 export function pixMessage(prepared){
  const p=prepared.pix;
- if(!p||!/^([0-9]{11}|[0-9]{14})$/.test(p.key)||!/^ED[A-F0-9]{20}$/.test(p.txid)||!/^([a-f0-9]{8}-[a-f0-9]{4}-4[a-f0-9]{3}-[89ab][a-f0-9]{3}-[a-f0-9]{12})$/.test(p.token)||![2590,5590].includes(p.cents))throw Error('invalid_message');
+ if(!p||(!isEvp(p.key)&&!/^([0-9]{11}|[0-9]{14})$/.test(p.key))||!/^ED[A-F0-9]{20}$/.test(p.txid)||!/^([a-f0-9]{8}-[a-f0-9]{4}-4[a-f0-9]{3}-[89ab][a-f0-9]{3}-[a-f0-9]{12})$/.test(p.token)||![2590,5590].includes(p.cents))throw Error('invalid_message');
  const plan=p.cents===2590?'monthly':'lifetime';
  if(!prepared.body.includes(plans[plan]))throw Error('invalid_message');
- const body=['EpsonDesk · licença '+plans[plan],'','Chave Pix ('+(p.key.length===11?'CPF':'CNPJ')+')',p.key,'Titular: '+p.name,'Banco: '+p.bank,'Pedido: '+p.txid,'','Confira o titular e o valor no aplicativo do banco. Se os dados forem diferentes, não pague. Após o Pix, envie o comprovante por aqui em imagem ou PDF. Assim que a equipe confirmar o crédito, envio o download e ajudo na ativação.'].join('\n');
+ const body=['EpsonDesk · licença '+plans[plan],'',...(isEvp(p.key)?['Use este QR Code ou copie a próxima mensagem e cole em “Pix Copia e Cola” no app do banco. É o mesmo pedido. Pague uma única vez.','']:['Chave Pix ('+(p.key.length===11?'CPF':'CNPJ')+')',p.key]),'Titular: '+p.name,'Banco: '+p.bank,'Pedido: '+p.txid,'','Confira o titular e o valor no aplicativo do banco. Se os dados forem diferentes, não pague. Após o Pix, envie o comprovante por aqui em imagem ou PDF. Assim que a equipe confirmar o crédito, envio o download e ajudo na ativação.'].join('\n');
  return {...prepared,body,qrLink:'https://zbqyqdabnsgptgnffoum.supabase.co/functions/v1/exe-pix-qr/'+p.token+'.png'};
+}
+
+// No signature or caption in this bubble: WhatsApp copies the whole message.
+export function copyMessage(prepared){
+ const p=prepared?.pix_copy;
+ if(prepared?.kind!=='pix_copy'||!isEvp(p?.key)||!/^ED[A-F0-9]{20}$/.test(p.txid))throw Error('invalid_message');
+ return {...prepared,body:brcode(p)};
 }

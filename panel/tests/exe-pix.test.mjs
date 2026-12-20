@@ -107,3 +107,32 @@ test('initial request, masked company view and management-only approval controls
  assert.match(await view(true,'pending'),/Autorizar Pix/);
  assert.match(await view(true,'approved'),/Suspender chave/);
 });
+
+import {copyMessage} from '../server/epsondesk.mjs';
+test('EVP checkout has separate QR and identical standalone WhatsApp payment code',async()=>{
+ const key=crypto.randomUUID();
+ for(const [choice,cents] of [['monthly',2590],['lifetime',5590]]){
+  const {reply}=await step('confirmo',{plan:choice});
+  const info={...pix,key,cents};
+  const qr=pixMessage({...job,pix:info,body:reply});
+  const copy=copyMessage({...job,id:crypto.randomUUID(),kind:'pix_copy',pix_copy:info});
+  const messages=[];
+  for(const outbound of [qr,copy])await sendText(channel,outbound,async(_,opts)=>{
+   messages.push(JSON.parse(opts.body));return Response.json({messages:[{id:'test'}]});
+  });
+  const [image,text]=messages;
+  assert.match(image.image.caption,/Pix Copia e Cola/);
+  assert.doesNotMatch(image.image.caption,/CPF|CNPJ/);
+  assert.ok(!JSON.stringify(messages).includes(pix.key));
+  assert.ok(!image.image.caption.includes(key));
+  assert.notEqual(image.idempotency_key,text.idempotency_key);
+  assert.equal(text.text.body,brcode(info));
+  assert.ok(text.text.body.startsWith('00020126580014br.gov.bcb.pix0136'+key));
+  assert.ok(text.text.body.includes(cents===2590?'540525.90':'540555.90'));
+  assert.equal(text.text.body.slice(-4),crc16(text.text.body.slice(0,-4)));
+  assert.ok((await png(text.text.body)).length>500);
+ }
+ for(const key of [pix.key,'11222333000181','***',null,'invalid-key']){
+  assert.throws(()=>copyMessage({kind:'pix_copy',pix_copy:{...pix,key}}));
+ }
+});
