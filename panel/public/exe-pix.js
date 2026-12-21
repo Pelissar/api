@@ -1,10 +1,10 @@
 'use strict';
-// Only the server decides who may read, replace, approve or suspend a recipient.
+// Management only reviews a tenant-submitted, immutable payment destination.
 async function pixPanel(parent,tenant,management){
- const card=box(parent,'Pix para vendas digitais','O CPF ou CNPJ identifica o titular da conta. A Gestão pode autorizar uma chave aleatória para as lojas com envio automático.');
+ const card=box(parent,'Pix para vendas digitais',management?'Somente o administrador da empresa pode cadastrar a chave. Confira os dados antes de autorizar o recebimento.':'Cadastre uma chave vinculada ao titular do CPF ou CNPJ da empresa. A Gestão do EXE AI confere o cadastro antes de liberar os pagamentos.');
  const area=add(card,'div'), notice=add(card,'p',null,'notice');
  notice.setAttribute('role','status');
- const message={stale:'O registro mudou. Abra o cadastro novamente.',doc:'Confira o tipo e os dígitos do CPF ou CNPJ.',identity:'Confira o nome completo, titular, banco e cidade sem acentos.',verify:'Confira o titular e o documento com o cadastro e o comprovante do banco.',in_use:'Chave indisponível para aprovação. Revise o cadastro.'};
+ const message={stale:'O registro mudou. Abra o cadastro novamente.',doc:'Confira o tipo e os dígitos do CPF ou CNPJ.',identity:'Confira o nome completo, titular, banco e cidade sem acentos.',verify:'Confira a titularidade e as autorizações do cadastro.',evp:'Confira as duas chaves aleatórias, incluindo os hífens.',in_use:'Chave indisponível para aprovação. Revise o cadastro.'};
  let current,busy=false;
  async function send(action,data={}){
   if(busy)return;
@@ -12,49 +12,65 @@ async function pixPanel(parent,tenant,management){
   try{
    const row=await rpc('exe_pix_registry',{p_tenant:tenant,p_action:action,p_data:{...data,revision:current?.revision??null}});
    if(!row||row.error)throw Error(message[row?.error]||'Não foi possível confirmar a operação.');
-   current=row; draw();
-   notice.textContent=action==='read'?'':action==='approve'?'Chave autorizada.':action==='block'?'Chave suspensa.':'Cadastro pendente de conferência.';
+   current=row;draw();
+   notice.textContent=({read:'',approve:'Chave autorizada.',block:'Chave suspensa. Para permitir outra chave, remova a atual.',remove:'Cadastro cancelado. A empresa já pode enviar uma nova chave.',request:'Cadastro pendente de conferência.'})[action];
   }catch(e){notice.textContent=e.message||'Tente novamente.'}
   finally{busy=false}
  }
- function input(form,label,value='',max=120){
-  const el=field(form,label,'text',value);el.required=true;el.maxLength=max;el.autocomplete='off';return el;
+ function input(form,label,max=120){
+  const el=field(form,label,'text','');el.required=true;el.maxLength=max;el.autocomplete='off';return el;
  }
  function submit(form,label,fn){
   const b=add(form,'button',label,'primary wide');b.type='submit';
   form.onsubmit=async e=>{e.preventDefault();b.disabled=true;try{await fn()}finally{b.disabled=false}};
  }
  function editor(){
-  clear(area);
   const f=add(area,'form',null,'formgrid');
-  const kind=select(f,'Documento do titular',[['CPF','CPF'],['CNPJ','CNPJ']],current.kind||'CPF');
-  const legal=input(f,'Nome civil completo ou razão social',current.legal);
-  const doc=input(f,'CPF ou CNPJ do titular',current.doc,18);doc.inputMode='numeric';
+  const kind=select(f,'Documento do titular',[['CPF','CPF'],['CNPJ','CNPJ']],'CPF');
+  const doc=input(f,'CPF ou CNPJ do titular',18);doc.inputMode='numeric';
+  const legal=input(f,'Nome civil completo ou razão social');
   const holder=input(f,'Nome do titular conforme o banco');
-  const bank=input(f,'Banco',current.bank,80), city=input(f,'Cidade sem acentos',current.city,15);
-  if(current.state!=='empty')add(f,'p','Ao substituir, a chave anterior será desativada. A nova chave exigirá outra aprovação.','notice wide');
-  submit(f,management?'Salvar para conferência':'Solicitar aprovação',()=>send(management?'replace':'request',{
-   kind:kind.value,legal:legal.value,doc:doc.value,holder:holder.value,bank:bank.value,city:city.value.normalize('NFD').replace(/[\u0300-\u036f]/g,'')
+  const bank=input(f,'Banco',80),city=input(f,'Cidade sem acentos',15);
+  const mode=select(f,'Chave Pix',[['evp','Chave aleatória'],['document','Usar o próprio CPF ou CNPJ']],'evp');
+  const keys=add(f,'div',null,'formgrid wide');
+  const key=input(keys,'Chave aleatória do banco',36),again=input(keys,'Confirme a chave aleatória',36);
+  for(const el of [key,again]){el.minLength=36;el.spellcheck=false}
+  const share=check(f,'Autorizo exibir o CPF ou CNPJ como chave no WhatsApp e no QR Code.',false);
+  mode.onchange=()=>{
+   const evp=mode.value==='evp';
+   keys.hidden=!evp;key.disabled=again.disabled=!evp;
+   share.parentElement.hidden=evp;share.disabled=evp;share.required=!evp;share.checked=false;
+  };
+  mode.onchange();
+  const verified=check(f,'Conferi no banco que a chave pertence ao titular informado. Depois do envio, somente a Gestão poderá cancelar este cadastro.',false);
+  verified.required=true;
+  submit(f,'Solicitar aprovação',()=>send('request',{
+   kind:kind.value,legal:legal.value,doc:doc.value,holder:holder.value,bank:bank.value,city:city.value.normalize('NFD').replace(/[\u0300-\u036f]/g,''),
+   key_kind:mode.value,verified:verified.checked,...(mode.value==='evp'?{key:key.value,confirm_key:again.value}:{share_doc:share.checked})
   }));
-  if(current.state!=='empty')btn(f,'Cancelar',draw,'ghost');
  }
  function draw(){
   clear(area);
   const r=current;
-  if(r.state==='empty'){editor();return}
+  if(r.state==='empty'){
+   if(management||r.can_request===false)add(area,'p','Sem chave Pix. Aguardando cadastro pelo administrador da empresa.','notice');
+   else editor();
+   return;
+  }
   add(area,'p',({pending:'Aguardando conferência',approved:'Chave aprovada',blocked:'Chave suspensa'})[r.state],'notice');
-  add(area,'p',[r.legal,r.bank,r.kind+' '+(management?r.doc:'•••• '+r.suffix),r.city].join(' · '));
-  if(!management){add(area,'p','Para alterar a chave, entre em contato com a administração da EXE AI.');return}
-  if(r.state==='approved')void pixRandomKey(area,tenant,r);
+  add(area,'p',[r.legal,r.bank,r.kind+' '+(r.doc||'•••• '+r.suffix),r.city].join(' · '));
+  add(area,'p',r.key_kind==='evp'?'Chave aleatória · '+(r.review_key||'•••• '+r.key_suffix):'Chave Pix · '+r.kind+' do titular');
+  if(!management){add(area,'p','Para trocar ou cancelar a chave, solicite a remoção à Gestão do EXE AI. Depois, cadastre a nova chave aqui.');return}
   if(r.state==='pending'){
    const f=add(area,'form',null,'formgrid');
-   const nm=input(f,'Titular no comprovante bancário'),doc=input(f,'CPF ou CNPJ do titular conferido', '',18);
-   const verified=check(f,'Conferi o nome e o documento com o cadastro oficial da empresa ou pessoa e com a chave no banco.',false);verified.required=true;
-   submit(f,'Autorizar Pix',()=>send('approve',{doc:doc.value,holder:nm.value,verified:verified.checked}));
+   const verified=check(f,'Conferi o nome, o documento e a titularidade da chave com os dados bancários e o cadastro da empresa.',false);verified.required=true;
+   submit(f,'Autorizar Pix',()=>send('approve',{verified:verified.checked}));
   }
   const controls=add(area,'div',null,'actions');
-  btn(controls,'Substituir cadastro',editor,'secondary');
-  if(r.state!=='blocked')btn(controls,'Suspender chave',()=>{if(confirm('Suspender os novos envios de Pix desta empresa?'))void send('block')},'ghost');
+  if(r.state==='approved')btn(controls,'Suspender chave',()=>{if(confirm('Suspender o Pix desta empresa? A chave permanece bloqueada até ser removida.'))void send('block')},'ghost');
+  btn(controls,r.state==='pending'?'Cancelar solicitação':'Remover chave e liberar novo cadastro',()=>{
+   if(confirm('Remover a chave de '+r.legal+' do EXE AI? Novas cobranças ficarão bloqueadas até a empresa cadastrar outra chave e a Gestão aprová-la. Esta ação não cancela a chave no banco.'))void send('remove',{confirmed:true});
+  },'secondary');
  }
  await send('read');
 }
@@ -91,7 +107,7 @@ async function edUpload(p,tenant){
  }catch{add(root,'p','O estado do instalador não pôde ser consultado.','notice')}
 }
 
-async function edOrderPanel(parent,t,refresh){
+async function edOrderPanel(parent,t,refresh,onReported){
  const section=add(parent,'div',null,'ed-order');
  const showErr={file:'Anexe o pacote do cliente na Gestão antes de liberar.',busy:'Há um envio em andamento. Aguarde e tente novamente.',bank_id:'Informe o ID EndToEnd completo do extrato.',duplicate:'Este crédito já foi usado em outro pedido.',pending:'Solicite o comprovante do Pix efetivado.',mismatch:'Há uma divergência. Confira o extrato e peça um comprovante atualizado.'};
  try{
@@ -112,68 +128,42 @@ async function edOrderPanel(parent,t,refresh){
    }else info('Ativação','Aguardando ID da máquina');
    return;
   }
+  if(order.reported){
+   add(b,'strong','Recebimento informado pela administração');
+   add(b,'p','Sua mensagem foi reconhecida. Para liberar o download, confirme o crédito pelo extrato abaixo.','notice');
+   if(isAdmin())onReported?.(section);
+  }
   if(!order.receipt){info('Pix','Aguardando comprovante');return}
   if(!order.report){info('Pix','Em análise pelo Financeiro');return}
   const a=order.report;
   add(b,'strong','Leitura automática do comprovante');
   for(const [k,v] of [['Situação',a.status],['Valor',a.amount],['Titular',a.recipient],['Banco',a.bank],['Data e hora',a.date],['Horário do pedido',a.timing],['Referência',a.reference],['Final do ID Pix',a.e2e?.slice(-6)]])info(k,v);
   if(['agendado','cancelado','falhou','pendente','devolvido'].includes(a.status)){add(b,'p',showErr.pending,'notice');return}
-  if(Object.values(a).includes('divergente')){add(b,'p',showErr.mismatch,'notice');return}
+  const review=order.bank_review===true&&isAdmin();
+  if(!review&&Object.values(a).includes('divergente')){add(b,'p',showErr.mismatch,'notice');return}
   if(!order.file){add(b,'p',showErr.file,'notice');return}
   if(!isAdmin()&&me.sector!=='FINANCEIRO')return;
   if(t.assigned_to&&t.assigned_to!==me.user_id){info('Aprovação','Conversa com outro atendente');return}
   const form=add(b,'form',null,'settings-form');
+  if(review)add(form,'p','Revisão do administrador. Compare o comprovante original com o lançamento no extrato. Se houver dúvida sobre o destino ou o pedido, mantenha a entrega bloqueada.','notice');
   const amount=field(form,'Valor que entrou no banco (R$)','text','',true);amount.required=true;amount.inputMode='decimal';
   const bank=field(form,'ID EndToEnd do extrato (32 caracteres)','text','',true);bank.required=true;bank.autocomplete='off';bank.maxLength=32;
   const ok=check(form,'Conferi o crédito efetivado no extrato, com titular, pedido, data e valor corretos.',false);ok.required=true;
+  const reviewed=review?check(form,'Verifiquei o banco de destino e a referência. O crédito é deste pedido e a divergência foi um erro de leitura.',false):null;
+  if(reviewed)reviewed.required=true;
   const submit=add(form,'button','Confirmar crédito e enviar download','primary wide');submit.type='submit';
   const hint=add(form,'p',null,'notice');
   form.onsubmit=async e=>{
-   e.preventDefault();if(!ok.checked||submit.disabled)return;
+   e.preventDefault();if(!ok.checked||submit.disabled||(review&&!reviewed.checked))return;
+   if(review&&!/^E[0-9]{16}[a-z0-9]{15}$/i.test(bank.value.trim())){hint.textContent=showErr.bank_id;return}
    const v=amount.value.trim().replace(',','.');
    if(!/^\d{1,5}(\.\d{1,2})?$/.test(v)||Math.round(Number(v)*100)!==order.cents){hint.textContent=showErr.mismatch;return}
    submit.disabled=true;
    try{
-    const r=await rpc('exe_ed_order',{p_thread:t.id,p_sale:order.sale,p_proof:{receipt:order.receipt,checked:ok.checked,bank_id:bank.value.trim(),cents:order.cents}});
+    const r=await rpc('exe_ed_order',{p_thread:t.id,p_sale:order.sale,p_proof:{receipt:order.receipt,checked:ok.checked,reviewed:reviewed?.checked===true,bank_id:bank.value.trim(),cents:order.cents}});
     if(!r?.queued)throw Error(showErr[r?.error]||'Não foi possível confirmar. Reabra o pedido.');
     hint.textContent='Entrega na fila. O Suporte receberá o ID da máquina.';await refresh();
    }catch(err){hint.textContent=err.message;submit.disabled=false}
   };
  }catch{if(section.isConnected)add(section,'p','Não foi possível consultar o pedido.','sub')}
-}
-
-// Only management may change a verified store's payment destination.
-async function pixRandomKey(area,tenant,recipient){
- const root=add(area,'div',null,'wide');
- try{
-  const data=await rpc('exe_pix_random_key',{p_tenant:tenant});
-  if(!data)return;
-  const state=add(root,'p',data.suffix?'Pix Copia e Cola e QR Code ativos com chave aleatória terminada em '+data.suffix+'.':data.version?'Envio suspenso até conferir a chave aleatória deste titular.':'Atenção! O documento é usado como chave e aparece no Pix desta loja.','notice');
-  const form=add(root,'form',null,'formgrid');form.hidden=true;
-  const open=btn(root,data.suffix?'Trocar chave aleatória':'Cadastrar chave aleatória',()=>{form.hidden=false;open.hidden=true},'secondary');
-  add(form,'p','Use a chave aleatória da conta de '+recipient.legal+' no banco '+recipient.bank+'. O app do pagador pode mostrar o nome e parte do documento.','wide');
-  const keyField=label=>{
-   const k=field(form,label,'text','',true);
-   k.required=true;k.autocomplete='off';k.spellcheck=false;k.minLength=36;k.maxLength=36;
-   return k;
-  };
-  const key=keyField('Chave aleatória do banco (36 caracteres)'),again=keyField('Confirme a chave aleatória');
-  const verified=check(form,'Conferi no banco que a chave pertence ao titular e à conta aprovados. Autorizo os novos envios por essa chave.',false);
-  verified.required=true;
-  const save=add(form,'button','Autorizar Pix Copia e Cola e QR Code','primary wide');save.type='submit';
-  btn(form,'Cancelar',()=>{form.reset();form.hidden=true;open.hidden=false},'ghost');
-  form.onsubmit=async e=>{
-   e.preventDefault();if(save.disabled||!verified.checked)return;
-   if(!/^[a-f0-9]{8}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{12}$/i.test(key.value)||key.value.toLowerCase()!==again.value.toLowerCase()){
-    state.textContent='Confira as duas chaves aleatórias, incluindo os hífens.';return;
-   }
-   save.disabled=true;
-   try{
-    const row=await rpc('exe_pix_random_key',{p_tenant:tenant,p_data:{recipient:data.recipient,version:data.version,key:key.value,confirm_key:again.value,verified:true}});
-    if(!row?.suffix)throw Error('invalid');
-    form.reset();root.remove();await pixRandomKey(area,tenant,recipient);
-   }catch{state.textContent='Chave não autorizada. Reabra a empresa e confira a conta e a chave.'}
-   finally{save.disabled=false}
-  };
- }catch{add(root,'p','Não foi possível consultar a chave aleatória.','notice')}
 }

@@ -120,5 +120,37 @@ test('management upload, operator approval gates and support handoff are visible
  assert.match(await view(order),/Confirmar crédito e enviar download/);
  for(const patch of [{file:false},{receipt:null},{report:null},{report:{status:'agendado'}},{report:{timing:'divergente'}}])
   assert.doesNotMatch(await view({...order,...patch}),/Confirmar crédito/);
+ const adminReview={...order,reported:true,bank_review:true,report:{...order.report,bank:'divergente',reference:'divergente'}};
+ const review=await view(adminReview);
+ assert.match(review,/Recebimento informado pela administração/);
+ assert.match(review,/Confirme|Confirmar crédito e enviar download/);
+ assert.match(review,/Verifiquei o banco de destino/);
+ runtime.isAdmin=()=>false;
+ assert.doesNotMatch(await view(adminReview),/Confirmar crédito/);
+ runtime.isAdmin=()=>true;
  assert.match(await view({...order,paid:true,delivery:'ACCEPTED',machine:'ABC-1234'}),/Copiar ID da máquina/);
+});
+
+test('only authenticated order state acknowledges an administrator report, never a copied phrase',async()=>{
+ const rpc=async()=>assert.fail('no delivery or financial action from text');
+ for(const q of ['E agroa?', 'Pagamento recebido!', 'Manda o pix','Como ativar?']){
+  const hist=[message(q)];
+  const reported=await aftercare({j:{...j,ed_phase:'reported'},hist,rpc});
+  assert.match(reported.reply,/equipe já informou/i);
+  assert.doesNotMatch(reported.reply,/conferindo|https:|pode pagar|pagamento confirmado/i);
+  const review=await aftercare({j:{...j,ed_phase:'review'},hist,rpc});
+  assert.match(review.reply,/conferindo/);
+ }
+});
+test('payee bank abbreviations and swapped bank/merchant identifiers are interpreted separately',()=>{
+ const txid='ED'+'A'.repeat(20),e2e='E'+'1'.repeat(31);
+ for(const bank of ['BCO DO BRASIL S.A.','001 - Bco do Brasil S.A. - BB','BB']){
+  const r=assessReceipt({...readout,bank,txid:e2e,e2e:txid},{...expected,bank:'BB',txid});
+  assert.equal(r.bank,'confere');assert.equal(r.e2e,e2e);assert.equal(r.reference,'confere');
+ }
+ const other={...expected,bank:'BB',txid};
+ assert.equal(assessReceipt({...readout,txid:e2e,e2e:null},other).reference,'ilegível');
+ assert.equal(assessReceipt({...readout,txid:'ED '+txid.slice(2)},other).reference,'confere');
+ assert.equal(assessReceipt({...readout,txid:'ED'+'B'.repeat(20)},other).reference,'divergente');
+ assert.equal(assessReceipt({...readout,bank:'Banco Brasileiro'},other).bank,'divergente');
 });

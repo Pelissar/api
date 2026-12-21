@@ -399,7 +399,12 @@ async function chat(p,history,revision){
   }
   if(staff&&t.status==='WAITING')add(controls,'p','Se o cliente não responder em 2 horas, o atendimento será encerrado automaticamente.','sub');
   if(ended&&(isAdmin()||(eligible(t)&&t.assigned_to===me.user_id)))btn(controls,'Reabrir atendimento',()=>route('reopen'),'secondary');
-  if(!ended&&t.channel==='whatsapp'&&canCRM()&&typeof edOrderPanel==='function')void edOrderPanel(ctx,t,async()=>{if(selected===t.id){signature='';await updateThread()}});
+  if(!ended&&t.channel==='whatsapp'&&canCRM()&&typeof edOrderPanel==='function')void edOrderPanel(ctx,t,async()=>{if(selected===t.id){signature='';await updateThread()}},section=>{
+   if(selected!==t.id||!section.isConnected)return;
+   const line=add(noticeArea,'div',null,'claim-banner');
+   add(line,'strong','Pix informado · download pendente');
+   btn(line,'Revisar Pix',()=>{setDetails(true);section.scrollIntoView({block:'start'})},'primary');
+  });
   add(ctx,'h3','Histórico de movimentações');if(!events.length)add(ctx,'p','Nenhuma movimentação.','sub');
   for(const x of events){const ev=add(ctx,'div',null,'event');add(ev,'strong',x.actor_name);add(ev,'div',x.detail);add(ev,'small',dt(x.created_at))}
  }

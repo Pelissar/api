@@ -86,7 +86,7 @@ test('initial request, masked company view and management-only approval controls
  class Element{
   constructor(tag){this.tag=tag;this.nodes=[]}
   setAttribute(key,value){this[key]=value}
-  append(...children){this.nodes.push(...children)}
+  append(...children){for(const el of children)el.parentElement=this;this.nodes.push(...children)}
   replaceChildren(){this.nodes=[]}
   all(){return [this,...this.nodes.flatMap(n=>n.all())]}
  }
@@ -102,7 +102,16 @@ test('initial request, masked company view and management-only approval controls
   await runtime.pixPanel(root,'tenant-A',management);
   return root.all().map(x=>x.textContent||'').join(' ');
  };
- assert.match(await view(false,'empty'),/Solicitar aprovação/);
+ const editor=await view(false,'empty');
+ assert.match(editor,/Solicitar aprovação/);
+ assert.match(editor,/Chave aleatória do banco/);
+ assert.doesNotMatch(await view(true,'empty'),/Solicitar aprovação|Chave aleatória do banco|Salvar para conferência/);
+ for(const state of ['pending','approved','blocked']){
+  assert.doesNotMatch(await view(true,state),/Substituir cadastro|Trocar chave aleatória|Cadastrar chave aleatória|Chave aleatória do banco/);
+  assert.doesNotMatch(await view(false,state),/Cancelar solicitação|Suspender chave|Remover chave|Solicitar aprovação/);
+ }
+ assert.match(await view(true,'pending'),/Cancelar solicitação/);
+ assert.match(await view(true,'blocked'),/Remover chave e liberar novo cadastro/);
  const masked=await view(false,'approved');assert.ok(!masked.includes(pix.key));assert.doesNotMatch(masked,/Autorizar Pix|Substituir cadastro/);
  assert.match(await view(true,'pending'),/Autorizar Pix/);
  assert.match(await view(true,'approved'),/Suspender chave/);
