@@ -260,6 +260,75 @@ async function dashboard(p,revision=rev){
 }
 
 // Image data is fetched under the active user session and is never embedded as a public URL.
+function openWhatsAppPhoto(blob,control,stillCurrent){
+ if(!stillCurrent()||!control.isConnected)return;
+ const dialog=add(document.body,'dialog',null,'wa-viewer');
+ dialog.setAttribute('aria-label','Foto do WhatsApp');
+ const bar=add(dialog,'div',null,'wa-viewer-tools');
+ const viewport=add(dialog,'div',null,'wa-viewer-stage');
+ const img=add(viewport,'img');img.alt='Foto enviada pelo cliente';img.draggable=false;
+ const url=URL_API.createObjectURL(blob),touches=new Map();
+ let scale=1,angle=0,x=0,y=0;
+ const clamp=(n,max)=>Math.min(max,Math.max(-max,n));
+ function paint(){
+  if(!img.naturalWidth)return;
+  const w=viewport.clientWidth,h=viewport.clientHeight,swapped=angle%180!==0;
+  const iw=swapped?img.naturalHeight:img.naturalWidth,ih=swapped?img.naturalWidth:img.naturalHeight;
+  const size=Math.min(w/iw,h/ih)*scale;
+  x=clamp(x,Math.max(0,(iw*size-w)/2));y=clamp(y,Math.max(0,(ih*size-h)/2));
+  img.style.width=img.naturalWidth*size+'px';
+  img.style.transform='translate(-50%,-50%) translate('+x+'px,'+y+'px) rotate('+angle+'deg)';
+  label.textContent=Math.round(scale*100)+'%';minus.disabled=scale<=1;plus.disabled=scale>=8;
+ }
+ function zoom(next,px=0,py=0){
+  const val=Math.max(1,Math.min(8,next));
+  x=px+(x-px)*val/scale;y=py+(y-py)*val/scale;scale=val;paint();
+ }
+ function fit(){scale=1;x=y=0;paint()}
+ const minus=btn(bar,'−',()=>zoom(scale/1.5));minus.setAttribute('aria-label','Diminuir zoom');
+ const label=add(bar,'output','100%');
+ const plus=btn(bar,'+',()=>zoom(scale*1.5));plus.setAttribute('aria-label','Aumentar zoom');
+ btn(bar,'Ajustar',fit);
+ btn(bar,'Girar',()=>{angle=(angle+90)%360;fit()});
+ const close=btn(bar,'Fechar',()=>dialog.close());close.autofocus=true;
+ dialog.onkeydown=e=>{
+  if(e.key==='+'||e.key==='=')zoom(scale*1.5);
+  else if(e.key==='-')zoom(scale/1.5);
+  else if(e.key==='0')fit();
+  else if(['ArrowLeft','ArrowRight','ArrowUp','ArrowDown'].includes(e.key)){
+   x+=e.key==='ArrowLeft'?60:e.key==='ArrowRight'?-60:0;y+=e.key==='ArrowUp'?60:e.key==='ArrowDown'?-60:0;paint();
+  }else return;
+  e.preventDefault();
+ };
+ function point(e){
+  const r=viewport.getBoundingClientRect();
+  return [e.clientX-r.left-r.width/2,e.clientY-r.top-r.height/2];
+ }
+ viewport.addEventListener('wheel',e=>{e.preventDefault();zoom(scale*(e.deltaY>0?0.8:1.25),...point(e))},{passive:false});
+ viewport.ondblclick=e=>zoom(scale>1?1:2.5,...point(e));
+ viewport.onpointerdown=e=>{
+  if(e.button!==0||touches.size>=2)return;
+  viewport.setPointerCapture(e.pointerId);touches.set(e.pointerId,point(e));
+ };
+ function gesture(){
+  const [a,b=a]=touches.values();
+  return [(a[0]+b[0])/2,(a[1]+b[1])/2,Math.hypot(a[0]-b[0],a[1]-b[1])];
+ }
+ viewport.onpointermove=e=>{
+  if(!touches.has(e.pointerId))return;
+  const [a,b,d]=gesture();touches.set(e.pointerId,point(e));const [u,v,r]=gesture();
+  x+=u-a;y+=v-b;zoom(d>1?scale*r/d:scale,u,v);
+ };
+ viewport.onlostpointercapture=viewport.onpointercancel=viewport.onpointerup=e=>touches.delete(e.pointerId);
+ const resize=new ResizeObserver(paint),watch=new MutationObserver(()=>{if(!stillCurrent()||!dialog.isConnected)dialog.close()});
+ dialog.onclose=()=>{
+  resize.disconnect();watch.disconnect();URL_API.revokeObjectURL(url);
+  control.setAttribute('aria-expanded','false');dialog.remove();
+ };
+ img.onload=paint;img.onerror=()=>dialog.close();img.src=url;
+ control.setAttribute('aria-expanded','true');dialog.showModal();resize.observe(viewport);
+ watch.observe(document.body,{childList:true,subtree:true});
+}
 function renderWhatsAppPhoto(parent,m,stillCurrent){
  const frame=add(parent,'div',null,'wa-photo');const control=btn(frame,'Carregar foto',load,'ghost wa-photo-control');const hint=add(frame,'small','Imagem recebida pelo WhatsApp','wa-photo-hint');let busy=false,loaded=false,observer;
  async function load(){
@@ -275,7 +344,8 @@ function renderWhatsAppPhoto(parent,m,stillCurrent){
    await new Promise((resolve,reject)=>{image.onload=resolve;image.onerror=()=>reject(Error('Não foi possível abrir a imagem.'));image.src=objectUrl});
    if(!stillCurrent()||!frame.isConnected)return;
    loaded=true;control.replaceChildren(image);control.classList.add('loaded');control.setAttribute('aria-label','Ampliar foto');control.setAttribute('aria-expanded','false');hint.textContent='Clique na foto para ampliar';
-   control.onclick=()=>{const enlarged=frame.classList.toggle('expanded');control.setAttribute('aria-expanded',String(enlarged));control.setAttribute('aria-label',enlarged?'Reduzir foto':'Ampliar foto')};
+   control.setAttribute('aria-haspopup','dialog');
+   control.onclick=()=>openWhatsAppPhoto(blob,control,stillCurrent);
   }catch(e){if(stillCurrent()&&frame.isConnected){control.textContent='Tentar carregar foto novamente';hint.textContent=e?.message||'Foto indisponível.'}}
   finally{if(objectUrl)URL_API.revokeObjectURL(objectUrl);busy=false;control.disabled=false}
  }

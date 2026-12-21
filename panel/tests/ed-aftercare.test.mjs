@@ -79,7 +79,7 @@ test('delivery strictly uses authorized tenant path, private URL and instruction
    return Response.json({signedURL:'/object/sign/exe-epsondesk/'+path+'?token=demo'});
   }};
   const a=await delivery(args);
-  for(const s of ['Clara','Suporte','24 horas','vitalícia',ext.toUpperCase(),'manual','Copiar código','ID da máquina','.pellic'])assert.ok(a.body.includes(s));
+  for(const s of ['Clara','Suporte','24 horas','vitalícia',ext.toUpperCase(),'manual','Somente o Suporte faz a ativação','Copiar código','ID da máquina','.pellic'])assert.ok(a.body.includes(s));
   await assert.rejects(delivery({...args,j:{...j,tenant_id:crypto.randomUUID()}}));
   await assert.rejects(delivery({...args,rpc:async()=>null}));
   await assert.rejects(delivery({...args,fetcher:async()=>Response.json({signedURL:'https://elsewhere.invalid'})}));
@@ -153,4 +153,54 @@ test('payee bank abbreviations and swapped bank/merchant identifiers are interpr
  assert.equal(assessReceipt({...readout,txid:'ED '+txid.slice(2)},other).reference,'confere');
  assert.equal(assessReceipt({...readout,txid:'ED'+'B'.repeat(20)},other).reference,'divergente');
  assert.equal(assessReceipt({...readout,bank:'Banco Brasileiro'},other).bank,'divergente');
+});
+
+test('destination bank supports unambiguous names with branch suffixes, never a branch alone',()=>{
+ const check=bank=>assessReceipt({...readout,bank},{...expected,bank:'BB'}).bank;
+ for(const name of ['001','00000000','BCO DO BRASIL SA (001)','BB - Agência 0123-4','001 BCO DO BRASIL S.A. Ag. 0123'])assert.equal(check(name),'confere');
+ for(const name of ['Agência 001','BBVA','Banco Brasileiro','Ag 001-2','BCO DO BRASIL / outro banco'])assert.notEqual(check(name),'confere');
+});
+test('support collects the machine code once and handles delivery failures without a new checkout',async()=>{
+ const ask=(q,phase='activate')=>aftercare({hist:[message(q)],j:{...j,ed_phase:phase},rpc:async()=>assert.fail('No machine ID write')});
+ assert.match((await ask('Como ativar?')).reply,/Suporte.*Copiar código/);
+ assert.equal((await ask('Não recebi o link')).sector,'SUPORTE');
+ assert.equal((await ask('Cadê?', 'pending')).sector,'SUPORTE');
+ assert.match((await ask('ABCD1234','collected')).reply,/já está com o Suporte/);
+ assert.equal(machineCode('ED'+'1'.repeat(20)),null);
+ assert.match((await ask('ED'+'1'.repeat(20))).reply,/Copiar código/);
+});
+
+test('photo viewer fits narrow and wide viewports, zooms, pans, rotates and releases the blob on chat change',()=>{
+ const app=readFileSync('public/app.js','utf8');
+ const helpers=app.split('\n').filter(s=>/^(const (el|add)=|function btn\()/.test(s)).join('\n');
+ const src=helpers+'\n'+app.slice(app.indexOf('function openWhatsAppPhoto'),app.indexOf('function renderWhatsAppPhoto'));
+ for(const width of [320,375,1280]){
+  const created=[];let current=true,revoked=false,observe;
+  class Node{
+   constructor(tag){this.tag=tag;this.clientWidth=width;this.clientHeight=660;this.isConnected=true;created.push(this)}
+   setAttribute(k,v){this[k]=v}
+   style={};append(){} addEventListener(k,fn){this[k]=fn}
+   showModal(){this.open=true} close(){this.open=false;this.onclose()} remove(){this.isConnected=false}
+   getBoundingClientRect(){return {width,height:660,top:0,left:0}}
+   setPointerCapture(){}
+  }
+  const body=new Node('body'),control=new Node('button');
+  const runtime=vm.createContext({document:{createElement:t=>new Node(t),body},URL_API:{createObjectURL:()=>'blob:test',revokeObjectURL:s=>{assert.equal(s,'blob:test');revoked=true}},
+   ResizeObserver:class{observe(){}disconnect(){}},MutationObserver:class{constructor(fn){observe=fn}observe(){}disconnect(){}}});
+  vm.runInContext(src,runtime);runtime.openWhatsAppPhoto({},control,()=>current);
+  const find=t=>created.find(o=>o.textContent===t||o.tag===t||o.className===t);
+  const image=find('img'),stage=find('wa-viewer-stage');
+  image.naturalWidth=1200;image.naturalHeight=2000;image.onload();
+  const size=()=>parseFloat(image.style.width);
+  const initial=size();assert.ok(initial<=width&&initial<=396);
+  find('+').onclick();assert.equal(size(),initial*1.5);
+  const before=image.style.transform;
+  const event=(pointerId,clientY)=>({pointerId,button:0,clientX:100,clientY});
+  stage.onpointerdown(event(1,300));stage.onpointermove(event(1,220));assert.notEqual(image.style.transform,before);
+  stage.onpointerdown(event(2,300));stage.onpointermove(event(2,460));assert.ok(size()>initial*3);
+  stage.wheel({preventDefault(){},deltaY:-120,clientX:50,clientY:20});assert.ok(size()>initial*4.5);
+  find('Girar').onclick();assert.match(image.style.transform,/rotate\(90deg\)/);assert.ok(size()<=660);
+  current=false;observe();assert.equal(revoked,true);assert.equal(find('dialog').isConnected,false);
+  assert.equal(control['aria-expanded'],'false');
+ }
 });

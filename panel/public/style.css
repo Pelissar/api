@@ -16,10 +16,24 @@
 @media(max-width:390px){.grid{grid-template-columns:1fr}.top p{display:none}.top h1{font-size:20px}.top-left{gap:5px}.chat-head .avatar{display:none}}
 @media(prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important;scroll-behavior:auto!important}}
 
-.wa-photo{max-width:min(340px,100%);margin:7px 0;display:grid;gap:5px;min-width:0}.wa-photo-control{min-height:44px;width:100%;white-space:normal;font-size:12px;overflow:hidden}.wa-photo-control.loaded{padding:0;border:0;background:transparent;display:block;min-height:0;text-align:left}.wa-photo-control img{display:block;max-width:100%;width:auto;height:auto;max-height:310px;object-fit:contain;border-radius:7px}.wa-photo.expanded{max-width:100%}.wa-photo.expanded img{max-height:75vh;cursor:zoom-out}.wa-photo-control.loaded img{cursor:zoom-in}.wa-photo.expanded .wa-photo-control.loaded img{cursor:zoom-out}.wa-photo-hint{font-size:11px;color:var(--muted);overflow-wrap:anywhere}
+.wa-photo{max-width:min(340px,100%);margin:7px 0;display:grid;gap:5px;min-width:0}.wa-photo-control{min-height:44px;width:100%;white-space:normal;font-size:12px;overflow:hidden}.wa-photo-control.loaded{padding:0;border:0;background:transparent;display:block;min-height:0;text-align:left}.wa-photo-control img{display:block;max-width:100%;width:auto;height:auto;max-height:310px;object-fit:contain;border-radius:7px}.wa-photo-control.loaded img{cursor:zoom-in}.wa-photo-hint{font-size:11px;color:var(--muted);overflow-wrap:anywhere}
 
 /* Commercial proposals */
 .proposal-editor{scroll-margin-top:20px}.proposal-scope{min-height:260px!important}.proposal-editor .actions{align-items:center}.proposal-metrics .metric-card{min-height:98px}
 
 /* EXE AI platform administration */
 .management-hero{display:flex;align-items:center;justify-content:space-between;gap:20px;min-height:126px;padding:22px 24px;background:var(--panel);border-left:3px solid var(--accent)}.management-hero h2{font-size:23px;margin:8px 0 6px}.management-hero p{max-width:650px;margin-bottom:0}.management-hero .actions{flex:none}.management-metrics{grid-template-columns:repeat(4,minmax(0,1fr))}.company-detail{margin-top:14px}.company-detail .toolbar{justify-content:space-between}.company-detail .toolbar input{max-width:340px}.company-detail td .sub,.management-hero p{overflow-wrap:anywhere}.company-detail .box:first-child{margin-top:0}@media(max-width:1050px){.management-metrics{grid-template-columns:repeat(2,minmax(0,1fr))}}@media(max-width:650px){.management-hero{flex-direction:column;align-items:flex-start;padding:17px;gap:12px}.management-hero h2{font-size:20px}.management-metrics{grid-template-columns:repeat(2,minmax(0,1fr))}.company-detail .toolbar input{max-width:none}}
+
+/* Authorized chat media, isolated from bubble dimensions */
+dialog.wa-viewer[open]{display:grid;grid-template-rows:auto minmax(0,1fr);width:100%;height:100%;height:100dvh;max-width:none;max-height:none;padding:0;margin:0;border:0;border-radius:0;background:#0b111b;color:white;overflow:hidden}
+.wa-viewer::backdrop{background:#0b111b}
+.wa-viewer-tools{display:flex;align-items:center;justify-content:center;gap:8px;padding:calc(8px + env(safe-area-inset-top)) 8px 8px;background:#151f30;flex-wrap:wrap}
+.wa-viewer-tools output{font:600 13px system-ui;font-variant-numeric:tabular-nums;min-width:40px;text-align:center}
+body .wa-viewer-tools button{width:auto;min-width:42px;min-height:42px;padding:0 12px;font:600 14px system-ui;color:white;background:#233349;border:1px solid #42516a}
+body .wa-viewer-tools button[aria-label]{font-size:21px}
+body .wa-viewer-tools button:hover{background:#334a66}
+body .wa-viewer-tools button:last-child{background:#d9eaff;color:#102846}
+.wa-viewer-stage{position:relative;overflow:hidden;touch-action:none;user-select:none;cursor:grab;overscroll-behavior:contain}
+.wa-viewer-stage:active{cursor:grabbing}
+.wa-viewer-stage img{position:absolute;left:50%;top:50%;max-width:none;max-height:none;height:auto;pointer-events:none;border-radius:0}
+@media(max-width:460px){.wa-viewer-tools{gap:4px;padding-inline:4px}body .wa-viewer-tools button{min-width:38px;min-height:44px;padding:0 7px;font-size:13px}}

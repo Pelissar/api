@@ -117,7 +117,7 @@ async function edOrderPanel(parent,t,refresh,onReported){
   const info=(k,v)=>add(b,'p',k+' · '+(v??'Não identificado'),'sub');
   info('Pedido',order.ref);
   if(order.paid){
-   add(b,'strong','Pix conferido no extrato');
+   add(b,'strong',order.admin_authorized?'Recebimento aprovado pelo administrador':'Pix conferido no extrato');
    info('Envio',({QUEUED:'Na fila',RUNNING:'Enviando',ACCEPTED:'Aceito pelo WhatsApp',FAILED:'Falha, confira o envio',CANCELLED:'Cancelado'})[order.delivery]);
    if(order.machine){
     const code=order.machine.trim().replace(/^(?:meu )?(?:id|c[oó]digo|hardware id|machine id)(?: (?:da m[aá]quina|do (?:computador|pc)))?(?:\s*[:=]\s*|\s+-?\s*)/i,'').trim();
@@ -125,12 +125,12 @@ async function edOrderPanel(parent,t,refresh,onReported){
     const fieldID=field(b,'ID informado pelo cliente','textarea',code,true);fieldID.readOnly=true;
     btn(b,'Copiar ID da máquina',async e=>{const button=e.currentTarget;try{await navigator.clipboard.writeText(code);button.textContent='ID copiado'}catch{fieldID.focus();fieldID.select()}},'primary');
     add(b,'p','Confira o código, gere a licença do plano acima e envie o código de ativação ao cliente.','sub');
-   }else info('Ativação','Aguardando ID da máquina');
+   }else if(order.delivery==='ACCEPTED')info('Ativação','Aguardando ID da máquina para o Suporte');
    return;
   }
   if(order.reported){
    add(b,'strong','Recebimento informado pela administração');
-   add(b,'p','Sua mensagem foi reconhecida. Para liberar o download, confirme o crédito pelo extrato abaixo.','notice');
+   add(b,'p','O download continua pendente. Confira a leitura do comprovante e o extrato antes de liberar o arquivo.','notice');
    if(isAdmin())onReported?.(section);
   }
   if(!order.receipt){info('Pix','Aguardando comprovante');return}
@@ -144,6 +144,8 @@ async function edOrderPanel(parent,t,refresh,onReported){
   if(!order.file){add(b,'p',showErr.file,'notice');return}
   if(!isAdmin()&&me.sector!=='FINANCEIRO')return;
   if(t.assigned_to&&t.assigned_to!==me.user_id){info('Aprovação','Conversa com outro atendente');return}
+  if(order.admin_chat&&isAdmin()&&!order.reported&&!review&&a.status==='efetivado'&&[a.recipient,a.amount,a.timing].every(v=>v==='confere'))
+   add(b,'p','Após conferir o crédito no extrato, envie “Pagamento recebido!” nesta conversa para autorizar o download. A IA vai pedir o ID da máquina e o Suporte fará a ativação.','notice');
   const form=add(b,'form',null,'settings-form');
   if(review)add(form,'p','Revisão do administrador. Compare o comprovante original com o lançamento no extrato. Se houver dúvida sobre o destino ou o pedido, mantenha a entrega bloqueada.','notice');
   const amount=field(form,'Valor que entrou no banco (R$)','text','',true);amount.required=true;amount.inputMode='decimal';
