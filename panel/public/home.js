@@ -11,22 +11,22 @@ function contact(text){const a=make('a','button dark-button','Solicitar proposta
 function message(title,description){const p=make('article','plan loading');p.append(make('h3','',title),make('p','',description),contact('Olá! Quero conhecer os planos da EXE AI.'));container.replaceChildren(p)}
 function render(plans){
  if(!Array.isArray(plans)||!plans.length){message('Planos sob consulta','Nossa equipe pode preparar uma proposta de acordo com sua necessidade.');return}
- const nodes=[];
+ const nodes=[],catalog=[];
  for(const x of plans.slice(0,100)){
   if(!x||typeof x.name!=='string'||!x.name.trim()||x.name.length>80||x.monthly_price===null||x.monthly_price===''||!Number.isFinite(Number(x.monthly_price))||Number(x.monthly_price)<0||!Number.isInteger(x.monthly_replies)||x.monthly_replies<1||x.monthly_replies>1000000)continue;
   const p=make('article','plan'+(x.featured===true?' featured':''));
-  p.append(make('div','plan-top',x.featured===true?'PLANO EM DESTAQUE':'EXE AI'),make('h3','',x.name),make('p','summary',typeof x.summary==='string'?x.summary.slice(0,600):'Atendimento inteligente para empresas.'));
+  p.append(make('div','plan-top',x.featured===true?'RECOMENDADO':'EXE AI'),make('h3','',x.name),make('p','summary',typeof x.summary==='string'?x.summary.slice(0,600):'Atendimento inteligente para empresas.'));
   const price=make('div','price',format.format(Number(x.monthly_price)));price.append(make('small','','/ mês'));p.append(price,make('div','quota',count.format(x.monthly_replies)+' respostas IA/mês · referência comercial'));
   const benefits=make('ul');for(const benefit of (Array.isArray(x.features)?x.features:[]).slice(0,16)){if(typeof benefit==='string')benefits.append(make('li','',benefit.slice(0,400)))}
-  const link=contact('Olá! Tenho interesse no plano '+x.name+' da EXE AI. Quero confirmar condições e receber uma proposta.');if(x.featured===true)link.className='button primary';p.append(benefits,link);nodes.push(p);
+  const link=contact('Olá! Tenho interesse no plano '+x.name+' da EXE AI. Quero confirmar condições e receber uma proposta.');if(x.featured===true)link.className='button primary';p.append(benefits,link);nodes.push(p);catalog.push(x);
  }
- if(nodes.length)container.replaceChildren(...nodes);else message('Planos sob consulta','Solicite uma proposta personalizada.');
+ if(nodes.length){container.replaceChildren(...nodes);comparePlans(catalog)}else message('Planos sob consulta','Solicite uma proposta personalizada.');
 }
 async function load(){try{const query=new URLSearchParams({select:'name,summary,monthly_price,monthly_replies,features,featured',active:'eq.true',order:'display_order.asc,name.asc',limit:'100'});const res=await fetch(url+'/rest/v1/exe_plans?'+query,{headers:{apikey:key,Accept:'application/json'},cache:'no-store',signal:AbortSignal.timeout(9000),redirect:'error'});if(!res.ok)throw Error('catalog_unavailable');render(await res.json())}catch{message('Consulte os planos com nossa equipe','Não foi possível carregar o catálogo neste momento.')}finally{container.setAttribute('aria-busy','false')}}
 if(container)void load();
 const demoFrame=document.getElementById('product-demo'),tabs=[...document.querySelectorAll('[data-demo-view]')];
 const demoViews=new Set(['dashboard','chat','crm','proposals']);
-if(demoFrame){let active='dashboard';for(const tab of tabs){tab.addEventListener('click',()=>{const view=tab.dataset.demoView;if(!demoViews.has(view)||view===active)return;active=view;for(const x of tabs){const yes=x===tab;x.classList.toggle('active',yes);x.setAttribute('aria-pressed',String(yes))}demoFrame.parentElement.classList.add('switching');demoFrame.src='/demo.html?view='+view;})}demoFrame.addEventListener('load',()=>demoFrame.parentElement.classList.remove('switching'));}
+if(demoFrame){let active='dashboard';for(const tab of tabs){tab.addEventListener('click',()=>{const view=tab.dataset.demoView;if(!demoViews.has(view)||view===active)return;active=view;for(const x of tabs){const yes=x===tab;x.classList.toggle('active',yes);x.setAttribute('aria-pressed',String(yes))}demoFrame.parentElement.classList.add('switching');demoFrame.src='/demo.html?view='+view;document.querySelector('.stage-open').href=demoFrame.src;})}demoFrame.addEventListener('load',()=>demoFrame.parentElement.classList.remove('switching'));}
 const menu=document.getElementById('menu-toggle'),nav=document.getElementById('primary-nav');
 function closeMenu(){nav?.classList.remove('open');menu?.setAttribute('aria-expanded','false')}
 menu?.addEventListener('click',()=>{const open=nav.classList.toggle('open');menu.setAttribute('aria-expanded',String(open))});nav?.addEventListener('click',e=>{if(e.target.closest('a'))closeMenu()});document.addEventListener('keydown',e=>{if(e.key==='Escape'&&nav?.classList.contains('open')){closeMenu();menu.focus()}});
@@ -36,3 +36,68 @@ syncMotion();motion?.addEventListener('click',()=>{paused=!paused;syncMotion()})
 if(!motionMedia.matches&&'IntersectionObserver' in window){const observer=new IntersectionObserver(entries=>{for(const entry of entries){if(entry.isIntersecting){entry.target.classList.add('is-visible');observer.unobserve(entry.target)}}},{threshold:.08});for(const section of document.querySelectorAll('.reveal-section'))observer.observe(section);document.documentElement.classList.add('motion-ready')}
 const lead=document.getElementById('contact-form');
 lead?.addEventListener('submit',e=>{e.preventDefault();const segment=document.getElementById('segment').value,interest=document.getElementById('interest').value;const text=['Olá! Quero conhecer a EXE AI.',segment?'Segmento: '+segment:null,'Interesse: '+interest,'Gostaria de conversar sobre implantação e planos.'].filter(Boolean).join('\n');window.location.assign(contactUrl(text))});
+
+
+function comparePlans(plans){
+ if(plans.length<2)return;
+ const table=make('table'), head=make('tr');
+ for(const label of ['Plano',...plans.map(p=>p.name)]){
+  const th=make('th','',label);th.scope='col';head.append(th)
+ }
+ table.append(head);
+ function row(label,values){
+  const tr=make('tr'),th=make('th','',label);th.scope='row';tr.append(th);
+  for(const value of values)tr.append(make('td','',value));
+  table.append(tr)
+ }
+ row('Mensalidade',plans.map(p=>format.format(Number(p.monthly_price))));
+ row('Respostas de IA por mês',plans.map(p=>count.format(p.monthly_replies)));
+ const included=new Map();
+ for(const plan of plans){
+  const items=new Set((Array.isArray(plan.features)?plan.features:[]).slice(0,16).filter(v=>typeof v==='string').map(v=>v.trim().slice(0,400)));
+  included.set(plan.name,items)
+ }
+ for(const items of included.values()){
+  for(const label of items){
+   if(!label.startsWith('Tudo do '))continue;
+   const inherited=included.get(label.slice(8));
+   if(inherited)for(const item of inherited)items.add(item);
+  }
+ }
+ const features=new Set([...included.values()].flatMap(set=>[...set]));
+ for(const item of features)if(!item.startsWith('Tudo do '))row(item,plans.map(p=>included.get(p.name).has(item)?'Sim':'Consultar'));
+ document.getElementById('matrix').replaceChildren(table);
+ document.getElementById('compare').hidden=false;
+}
+const industry=document.getElementById('industry');
+function example(){
+ Array.from(document.getElementById('examples').children).forEach((article,i)=>article.hidden=i!==industry.selectedIndex)
+}
+industry.onchange=example;example();
+document.getElementById('discuss').onclick=()=>{document.getElementById('segment').value=industry.value};
+const inputs=Array.from(document.querySelectorAll('.fields input'));
+const hours=document.getElementById('hours'),individual=document.getElementById('per-person');
+const decimal=new Intl.NumberFormat('pt-BR',{maximumFractionDigits:2});
+function estimate(){
+ if(inputs.some(input=>!input.value||!input.validity.valid)){
+  hours.textContent='—';individual.textContent='Confira os valores destacados.';return
+ }
+ const [volume,people,minutes,percent]=inputs.map(input=>input.valueAsNumber);
+ const total=volume*minutes*percent/6000;
+ hours.textContent=decimal.format(total)+' h';
+ individual.textContent=decimal.format(total/people)+' h por atendente';
+}
+inputs.forEach(input=>{input.required=true;input.oninput=estimate});estimate();
+function openTerms(){
+ if(['#dados','#condicoes'].includes(location.hash))document.getElementById(location.hash.slice(1)).open=true
+}
+window.addEventListener('hashchange',openTerms);openTerms();
+const floating=document.querySelector('.mobile-demo');
+if('IntersectionObserver' in window){
+ const visible=new Set();
+ const observer=new IntersectionObserver(entries=>{
+  for(const entry of entries)entry.isIntersecting?visible.add(entry.target):visible.delete(entry.target);
+  floating.hidden=visible.size>0
+ });
+ document.querySelectorAll('.actions,#produto,#contato,.footer').forEach(el=>observer.observe(el))
+}

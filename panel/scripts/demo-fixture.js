@@ -1,3 +1,5 @@
+// Offline preview uses initials only. Never initialize the live staff photo client.
+const staffPhotos = null;
 // Isolated demonstration data. Never imports an API client or real customer records.
 const demoClock=new Date();
 const stamp=(mins=0)=>new Date(demoClock.getTime()-mins*60000).toISOString();
@@ -65,3 +67,4 @@ async function rpc(name,args={}){
 }
 function logout(){window.location.href='/demo.html?view=dashboard'}
 function renderWhatsAppPhoto(parent){add(parent,'small','Anexos reais não são disponibilizados na demonstração.','sub')}
+
