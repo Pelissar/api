@@ -1,8 +1,8 @@
 import {createHash} from 'node:crypto';
 import {segments} from '../seo/segments.mjs';
-const db='https://zbqyqdabnsgptgnffoum.supabase.co';
-const apikey='sb_publishable_evCHEPWx7BJe5v4wY2dc7w_Q2iUOkKY';
-const origins=['https://exeai.com.br','https://www.exeai.com.br','https://exeai26.netlify.app'];
+export const db='https://zbqyqdabnsgptgnffoum.supabase.co';
+export const apikey='sb_publishable_evCHEPWx7BJe5v4wY2dc7w_Q2iUOkKY';
+export const origins=['https://exeai.com.br','https://www.exeai.com.br','https://exeai26.netlify.app'];
 const hash=s=>createHash('sha256').update(s).digest('hex');
 const reply=(status,data)=>Response.json(data,{status,headers:{'Cache-Control':'private, no-store','X-Robots-Tag':'noindex'}});
 const ticketPattern=/^[a-f0-9]{64}$/;
@@ -36,6 +36,7 @@ async function increment(store,key,max){
 }
 export async function respond(text,history,store,creator=''){
  const q=normalize(text);
+ if(/\b(status|fora do ar|instabilidade|caiu|indisponivel|changelog|atualizacoes|manutencao|avisos)\b/.test(q))return "Consulte https://exeai.com.br/status/ para verificar os serviços, os avisos e o histórico de atualizações da EXE AI. Se o problema continuar, toque em Chamar equipe.";
  const owner=creator||about;
  if(!creator&&/\b(dono|dona|proprietari[oa]|titular|a quem pertence)\b/.test(q))return 'A EXE AI foi desenvolvida por Lucas Pelissar, da Pelissar Software. Para confirmar a titularidade formal, toque em “Chamar equipe”.';
  if(/\b(dono|dona|proprietari[oa]|fundador|criador|fundadora|criadora|quem (?:e |foi |a |o )*(?:criou|desenvolveu|fundou|fez)|lucas)\b/.test(q))return owner;
@@ -64,7 +65,7 @@ export async function respond(text,history,store,creator=''){
 }
 const clean=t=>({id:t.id,state:t.state,messages:t.messages,version:t.version,updated:t.updated});
 const msg=(role,text)=>({role,text,at:Date.now()});
-async function allowed(req){
+export async function allowed(req){
  const auth=req.headers.get('authorization')||'';
  if(!auth.startsWith('Bearer '))return false;
  const result=await fetch(db+'/functions/v1/exe-management',{method:'POST',headers:{apikey,Authorization:auth,Origin:req.headers.get('origin'),'Content-Type':'application/json'},body:JSON.stringify({action:'access',data:{}}),signal:AbortSignal.timeout(8000)});

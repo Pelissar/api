@@ -17,7 +17,8 @@
  const person=button('Chamar equipe',()=>send('Quero falar com a equipe da EXE AI.','human'));
  const wa=make('a','WhatsApp ↗');wa.href='https://wa.me/5518920087819?text=Ol%C3%A1%21%20Preciso%20de%20suporte%20sobre%20a%20EXE%20AI.';wa.target='_blank';wa.rel='noopener noreferrer';
  const restart=button('Nova conversa',()=>{reset();field.focus()});restart.hidden=true;
- actions.append(person,restart,wa);
+ const statusLink=make('a','Status');statusLink.href='/status/';statusLink.target='_blank';statusLink.rel='noopener';
+ actions.append(person,restart,wa,statusLink);
  const form=make('form'),field=make('input'),submit=make('button','Enviar');
  field.placeholder='Sua pergunta…';field.setAttribute('aria-label','Mensagem de suporte');field.maxLength=900;field.required=true;field.autocomplete='off';submit.type='submit';
  form.append(field,submit);
