@@ -175,8 +175,7 @@ begin
 ('luiza_private','site_chat',$old$auto:=exists(select 1 from public.luiza_preferences where tenant_id=tenant and$old$,$new$auto:=luiza_private.plan_room(tenant) and exists(select 1 from public.luiza_preferences where tenant_id=tenant and$new$),
 ('luiza_private','site_chat',$old$auto:=exists(select 1 from public.luiza_preferences where tenant_id=t.tenant_id and$old$,$new$if p_sector is not null and luiza_private.plan_level(t.tenant_id)<2 then p_sector:='SUPORTE';end if;
  auto:=luiza_private.plan_room(t.tenant_id) and exists(select 1 from public.luiza_preferences where tenant_id=t.tenant_id and$new$),
-('luiza_private','exe_proposal_delivery_states',$old$ WHERE luiza_private.role_for(p.tenant_id)=$old$,$new$ WHERE luiza_private.plan_level(p.tenant_id)>=2 AND (luiza_private.role_for(p.tenant_id)=$new$),
-('luiza_private','exe_proposal_delivery_states',$old$IN ('SUPORTE','FINANCEIRO'))$old$,$new$IN ('SUPORTE','FINANCEIRO')))$new$)
+('luiza_private','exe_proposal_delivery_states',$old$ WHERE luiza_private.role_for(p.tenant_id)='admin' OR (luiza_private.role_for(p.tenant_id)='team' AND luiza_private.sector_for(p.tenant_id) IN ('SUPORTE','FINANCEIRO'))$old$,$new$ WHERE luiza_private.plan_level(p.tenant_id)>=2 AND (luiza_private.role_for(p.tenant_id)='admin' OR (luiza_private.role_for(p.tenant_id)='team' AND luiza_private.sector_for(p.tenant_id) IN ('SUPORTE','FINANCEIRO')))$new$)
  ) v(ns,routine,needle,replacement) loop
   select p.oid into strict fn from pg_proc p join pg_namespace n on n.oid=p.pronamespace where n.nspname=patch.ns and p.proname=patch.routine;
   original:=pg_get_functiondef(fn);
