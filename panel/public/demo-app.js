@@ -155,7 +155,7 @@ function resetMonitor(){
 function notificationKey(){return 'exe:ops:'+me.tenant_id+':'+me.user_id}
 function canNotify(){try{return 'Notification' in window&&Notification.permission==='granted'&&localStorage.getItem(notificationKey())==='yes'}catch{return false}}
 function monitorText(h){
- const problem={disabled:'Processador desativado.',worker:'Falha no processamento.',openai:'Falha na geração de respostas pela OpenAI.',coexy:'Falha na integração com a Coexy.',coexy_402:'A Coexy recusou o acesso (402). Confira o plano e os limites com o provedor.',offline:'Não foi possível atualizar o monitor.'}[h.problem];
+ const problem=h.problem?'Não foi possível atualizar o atendimento na demonstração.':null;
  const count=Number(h.attention_count)||0;
  return [problem,count?(count===1?'1 conversa precisa de atenção.':count+' conversas precisam de atenção.'):''].filter(Boolean).join(' ');
 }

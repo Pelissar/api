@@ -21,6 +21,8 @@ const fixture=await fs.readFile('scripts/demo-fixture.js','utf8');
 function section(start,end){const a=app.indexOf(start),b=app.indexOf(end,a+start.length);assert.ok(a>=0&&b>a,'Demo extraction anchor missing: '+start);return app.slice(a,b)}
 const views=['dashboard','chat','history','crm','proposals'];
 let nav=section('let sidebarStatusAt=','// Image data is fetched');
+// Keep provider diagnostics in the operational dashboard only.
+nav=nav.replace(/^ const problem=\{[^\n]+\}\[h\.problem\];$/m," const problem=h.problem?'Não foi possível atualizar o atendimento na demonstração.':null;");
 nav=nav.replace("for(const key of items){const b=btn","for(const key of items){if(!demoViews.includes(key))continue;const b=btn");
 assert.ok(nav.includes("if(!demoViews.includes(key))continue"),'Navigation guard not inserted');
 nav=nav.replace("function go(v,thread=null,forceNav=false){","function go(v,thread=null,forceNav=false){if(!demoViews.includes(v)){note('Disponível no painel completo.');return;}");
