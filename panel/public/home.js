@@ -101,3 +101,15 @@ if('IntersectionObserver' in window){
  });
  document.querySelectorAll('.actions,#produto,#contato,.footer').forEach(el=>observer.observe(el))
 }
+
+// First-party event hook only. No personal fields, chat content or network calls.
+function conversion(action){
+ window.dispatchEvent(new CustomEvent('exe:conversion',{detail:{action}}));
+}
+document.addEventListener('click',event=>{
+ const link=event.target.closest('a');
+ if(!link)return;
+ if(link.hostname==='wa.me')conversion(link.closest('#plan-list')?'plan_contact':'direct_contact');
+ else if(link.hash==='#produto'||link.classList.contains('stage-open'))conversion('open_demo');
+});
+lead?.addEventListener('submit',()=>conversion('request_demo'));

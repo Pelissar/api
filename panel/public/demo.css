@@ -18,3 +18,17 @@ body.exe-demo .chat-layout{min-height:0}
  body.exe-demo .shell .top-actions{display:none}
  body.exe-demo .shell .grid,body.exe-demo .shell .metrics{grid-template-columns:minmax(0,1fr)}
 }
+html,body.exe-demo{min-width:0}
+@media(max-width:440px){
+ body.exe-demo .shell .main,body.exe-demo .shell .main>*{max-width:100%;min-width:0}
+ body.exe-demo .shell .hero{padding:14px;display:block;overflow-wrap:anywhere}
+ body.exe-demo .shell .hero h2{font-size:19px}
+ body.exe-demo .shell .hero button{white-space:normal;max-width:100%}
+ body.exe-demo .shell .chat-head{display:grid;grid-template-columns:auto minmax(0,1fr);gap:5px}
+ body.exe-demo .shell .chat-head .avatar{display:none}
+ body.exe-demo .shell .chat-head .context-toggle{grid-column:1/-1;width:100%;max-width:none;padding:5px;min-height:30px}
+ body.exe-demo .shell .chat-head-info{overflow:hidden}
+ body.exe-demo .shell .conversation-col{min-width:0}
+ body.exe-demo .shell .chat-layout{min-height:390px}
+ body.exe-demo .demo-ribbon strong{font-size:11px;overflow-wrap:anywhere}
+}
