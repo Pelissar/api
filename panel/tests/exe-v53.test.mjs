@@ -6,13 +6,13 @@ const env={COEXY_SEND_ENABLED:'true',COEXY_API_KEY:'mock',SUPABASE_SERVICE_ROLE_
 const channel={status:'active',phone_number_id:'12345',channel_token:'mock'};
 const job={id:crypto.randomUUID(),lease:crypto.randomUUID(),source_id:crypto.randomUUID(),thread_id:crypto.randomUUID(),kind:'ai',tenant_id:'company'};
 const json=x=>Response.json(x);
-async function simulate(body,{taken=false,late=false,enabled=true}={}){
+async function simulate(body,{taken=false,late=false,enabled=true,level=3}={}){
  const events=[],sent=[],model=[],cap=enabled?1:0;
  const data={
   luiza_preferences:[{auto_whatsapp_enabled:true,ai_enabled:true,wa_pdf_limit:cap,wa_audio_limit:cap,wa_search_limit:cap}],
   luiza_threads:[{sector:'ATENDIMENTO',status:'OPEN',wa_phone_number_id:'12345',ai_paused:false,assigned_to:taken?'admin':null}],
   luiza_messages:[{id:job.source_id,body,author_role:'client',created_at:new Date().toISOString()},{id:'old',body:'PRIVATE HISTORY',author_role:'ai'}],
-  luiza_catalog:[],luiza_knowledge:[],exe_proposals:[],luiza_wa_claim:job,luiza_wa_finish:true,exe_v53_settle:true,exe_recall_context:[],exe_quote_context:null
+  luiza_catalog:[],luiza_knowledge:[],exe_proposals:[],luiza_wa_claim:{...job,plan_level:level},luiza_wa_finish:true,exe_v53_settle:true,exe_recall_context:[],exe_quote_context:null
  };
  const pdf=body.startsWith('[Documento]'),type=pdf?'application/pdf':'audio/ogg';
  const fetcher=async(url,opt)=>{
@@ -81,3 +81,12 @@ test('short greetings skip secondary customer, quote and memory reads',async()=>
  assert.equal(r.state,'accepted');assert.equal(r.model.length,0);
  assert.ok(!r.events.some(x=>['exe_recall_context','exe_quote_context','exe_customers'].includes(x)));
 });
+for (const level of [1,2]) for (const body of ['[Áudio]','[Documento]','/pesquisar manual de instalação']){
+ test('Plano '+level+' bloqueia recurso avançado '+body,async()=>{
+  const r=await simulate(body,{level});
+  assert.equal(r.state,'accepted');
+  assert.ok(!r.events.some(x=>['exe_v53_reserve','exe_pix_context','responses','transcriptions'].includes(x)));
+  assert.equal(r.events.includes('luiza_catalog'),level===2);
+  assert.equal(r.events.includes('exe_proposals'),level===2)
+ })
+}

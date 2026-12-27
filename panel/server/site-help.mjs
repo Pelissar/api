@@ -36,6 +36,7 @@ async function increment(store,key,max){
 }
 export async function respond(text,history,store,creator=''){
  const q=normalize(text);
+ if(/\b(upgrade|subir de plano|aumentar (a )?franquia|mudar (de |o )?plano|trocar (de |o )?plano)\b/.test(q))return 'No painel da empresa, entre como administrador e abra Meu plano. Confira o consumo e selecione o plano desejado. A gestão confirma as condições antes de liberar o upgrade, sem cobrança automática pelo pedido. Para outra combinação, escolha Solicitar proposta personalizada.';
  if(/\b(status|fora do ar|instabilidade|caiu|indisponivel|changelog|atualizacoes|manutencao|avisos)\b/.test(q))return "Consulte https://exeai.com.br/status/ para verificar os serviços, os avisos e o histórico de atualizações da EXE AI. Se o problema continuar, toque em Chamar equipe.";
  const owner=creator||about;
  if(!creator&&/\b(dono|dona|proprietari[oa]|titular|a quem pertence)\b/.test(q))return 'A EXE AI foi desenvolvida por Lucas Pelissar, da Pelissar Software. Para confirmar a titularidade formal, toque em “Chamar equipe”.';

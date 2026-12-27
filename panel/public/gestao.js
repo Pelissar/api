@@ -2,6 +2,7 @@
 const URL="https://zbqyqdabnsgptgnffoum.supabase.co",KEY="sb_publishable_evCHEPWx7BJe5v4wY2dc7w_Q2iUOkKY";
 const $=id=>document.getElementById(id);
 const paths={
+ upgrades:['M5 18 18 5M7 5h11v11'],
  news:['M3 5h18v14H3zM6 9h12M6 12h7M6 15h10'],
  support:['M3 4h18v13H9l-6 4zM7 9h10M7 13h6'],
  blog:['M5 3h14v18H5zM8 8h8m-8 4h8m-8 4h5'],
@@ -37,7 +38,7 @@ function icon(name){const s=document.createElementNS('http://www.w3.org/2000/svg
 
 
 let token='',refreshToken='',sessionTimer=null,view='companies',rev=0,selectedCompany=null,selectedIntegrationCompany=null;
-const pages={news:['Status e avisos','Comunicados, incidentes e histórico de atualizações da EXE AI.'],support:['Suporte do site','Conversas públicas da EXE AI, separadas das empresas atendidas.'],blog:['Blog da EXE AI','Crie, revise e publique artigos sem gerar um novo deploy.'],companies:['Empresas cadastradas','Cadastro, contratos e responsáveis das empresas.'],plans:['Planos comerciais','Gerencie os planos publicados.'],costs:['Custos e precificação','Parâmetros internos e simulação de margem.'],integrations:['Integrações das empresas','Gerencie conexões técnicas e canais de WhatsApp.'],profile:['Minha conta','Segurança do seu acesso administrativo.']};
+const pages={upgrades:['Upgrades','Solicitações de mudança de plano.'],news:['Status e avisos','Comunicados, incidentes e histórico de atualizações da EXE AI.'],support:['Suporte do site','Conversas públicas da EXE AI, separadas das empresas atendidas.'],blog:['Blog da EXE AI','Crie, revise e publique artigos sem gerar um novo deploy.'],companies:['Empresas cadastradas','Cadastro, contratos e responsáveis das empresas.'],plans:['Planos comerciais','Gerencie os planos publicados.'],costs:['Custos e precificação','Parâmetros internos e simulação de margem.'],integrations:['Integrações das empresas','Gerencie conexões técnicas e canais de WhatsApp.'],profile:['Minha conta','Segurança do seu acesso administrativo.']};
 const el=(tag,text,cls)=>{const e=document.createElement(tag);if(text!==null&&text!==undefined)e.textContent=String(text);if(cls)e.className=cls;return e};
 const add=(p,tag,text,cls)=>{const e=el(tag,text,cls);p.append(e);return e};
 const clear=p=>p.replaceChildren();
@@ -80,7 +81,7 @@ $('login-form').onsubmit=async e=>{e.preventDefault();const b=e.submitter;b.disa
  const d=await r.json();if(!d.access_token)throw Error('Sessão inválida.');token=d.access_token;refreshToken=d.refresh_token||'';$('password').value='';const access=await managementApi('access');if(access?.owner!==true){logout();throw Error('Conta não autorizada.')}
  scheduleRefresh(d.expires_in);$('login').hidden=true;$('shell').hidden=false;$('top-account-name').textContent=d.user?.email||'Administrador';const p=$('profile');clear(p);add(p,'div','E','avatar');const q=add(p,'div');add(q,'strong','Gestão EXE AI');add(q,'small','Acesso administrativo');buildNav();go('companies');
 }catch(err){if(token)logout();$('login-error').textContent=error(err)}finally{b.disabled=false}};
-function buildNav(){const n=$('nav');clear(n);for(const [label,items]of [['CENTRAL DE OPERAÇÕES',['companies','support','news']],['GESTÃO COMERCIAL',['plans','costs','blog']],['INFRAESTRUTURA',['integrations']],['CONTA',['profile']]]){add(n,'div',label,'nav-group');for(const key of items){const b=btn(n,'',()=>go(key),'nav-button');b.dataset.page=key;b.append(icon(key));add(b,'span',pages[key][0])}}}
+function buildNav(){const n=$('nav');clear(n);for(const [label,items]of [['CENTRAL DE OPERAÇÕES',['companies','support','news']],['GESTÃO COMERCIAL',['plans','upgrades','costs','blog']],['INFRAESTRUTURA',['integrations']],['CONTA',['profile']]]){add(n,'div',label,'nav-group');for(const key of items){const b=btn(n,'',()=>go(key),'nav-button');b.dataset.page=key;b.append(icon(key));add(b,'span',pages[key][0])}}}
 function setMenu(open){$('sidebar').classList.toggle('open',open);$('menu-overlay').hidden=!open;$('menu-open').setAttribute('aria-expanded',String(open));}
 function go(v){if(!Object.hasOwn(pages,v)||!token)return;view=v;setMenu(false);render()}
 $('refresh').onclick=()=>render();$('logout').onclick=logout;$('global-search').hidden=true;
@@ -91,7 +92,7 @@ $('menu-open').onclick=()=>setMenu(true);$('menu-close').onclick=()=>setMenu(fal
 for(const [id,name,label]of [['menu-open','menu',null],['nav-compact','menu',null],['menu-close','close',null],['refresh','refresh','Atualizar'],['logout','logout','Sair da conta']]){const b=$(id);b.replaceChildren(icon(name));if(label)add(b,'span',label);}
 $('password-toggle').onclick=()=>{const p=$('password'),b=$('password-toggle'),show=p.type==='password';p.type=show?'text':'password';b.textContent=show?'Ocultar':'Mostrar';b.setAttribute('aria-pressed',String(show));b.setAttribute('aria-label',show?'Ocultar senha':'Mostrar senha')};
 
-async function render(){if(!token)return;const ticket=++rev;note('');$('title').textContent=pages[view][0];$('subtitle').textContent=pages[view][1];$('breadcrumb').textContent='EXE AI · GESTÃO PRIVADA';document.querySelectorAll('.nav-button').forEach(b=>{const on=b.dataset.page===view;b.classList.toggle('active',on);if(on)b.setAttribute('aria-current','page');else b.removeAttribute('aria-current')});const temp=el('div');empty(temp,'Carregando informações…');$('content').replaceChildren(temp);const fresh=el('div');try{if(view==='news')await newsPage(fresh,ticket);else if(view==='support')await supportPage(fresh,ticket);else if(view==='blog')await blogPage(fresh);else if(view==='companies')await companiesPage(fresh);else if(view==='plans')await plansPage(fresh);else if(view==='costs')await costsPage(fresh);else if(view==='integrations')await integrationsPage(fresh);else profilePage(fresh);if(ticket===rev)$('content').replaceChildren(fresh)}catch(e){if(ticket===rev){note(error(e));clear($('content'));empty($('content'),'Não foi possível carregar esta página.')}}}
+async function render(){if(!token)return;const ticket=++rev;note('');$('title').textContent=pages[view][0];$('subtitle').textContent=pages[view][1];$('breadcrumb').textContent='EXE AI · GESTÃO PRIVADA';document.querySelectorAll('.nav-button').forEach(b=>{const on=b.dataset.page===view;b.classList.toggle('active',on);if(on)b.setAttribute('aria-current','page');else b.removeAttribute('aria-current')});const temp=el('div');empty(temp,'Carregando informações…');$('content').replaceChildren(temp);const fresh=el('div');try{if(view==='upgrades')await upgradesPage(fresh,ticket);else if(view==='news')await newsPage(fresh,ticket);else if(view==='support')await supportPage(fresh,ticket);else if(view==='blog')await blogPage(fresh);else if(view==='companies')await companiesPage(fresh);else if(view==='plans')await plansPage(fresh);else if(view==='costs')await costsPage(fresh);else if(view==='integrations')await integrationsPage(fresh);else profilePage(fresh);if(ticket===rev)$('content').replaceChildren(fresh)}catch(e){if(ticket===rev){note(error(e));clear($('content'));empty($('content'),'Não foi possível carregar esta página.')}}}
 function profilePage(p){const b=box(p,'Minha conta','O acesso administrativo é independente dos ambientes das empresas.');btn(b,'Alterar minha senha',()=>location.href='/primeiro-acesso.html','secondary');btn(b,'Sair',logout,'ghost')}
 const planFields='id,slug,name,summary,monthly_price,monthly_replies,features,featured,active,display_order';
 async function plansPage(p){
@@ -146,9 +147,9 @@ async function companiesPage(p){
  }
  async function openCompany(c){
   selectedCompany=c.id;const ticket=++generation;clear(detail);add(detail,'p','Carregando cadastro…','sub');
-  try{const admins=await managementApi('list_users',{tenant_id:c.id});if(ticket!==generation)return;clear(detail);const current=binding(c);const config=box(detail,c.name+' · contrato','Controle comercial. A operação, conversas e configurações de IA não fazem parte desta área.');const form=add(config,'form',null,'formgrid');
+  try{const admins=await managementApi('list_users',{tenant_id:c.id});if(ticket!==generation)return;clear(detail);const current=binding(c);const config=box(detail,c.name+' · contrato','Salvar altera o acesso da empresa. Para reduzir o plano, ajuste antes as vagas ativas e mantenha apenas Suporte no Essencial.');const form=add(config,'form',null,'formgrid');
    const plan=select(form,'Plano contratado',[['','Sem plano'],...plans.map(x=>[x.id,x.name+(x.active?'':' (oculto)')])],current?.plan_id||'');
-   const state=select(form,'Situação comercial',[['SETUP','Implantação'],['ACTIVE','Ativo'],['PAUSED','Pausado (controle comercial)']],current?.status||'SETUP');const test=check(form,'Ambiente de teste',current?.is_test||false);
+   const state=select(form,'Situação comercial',[['SETUP','Implantação'],['ACTIVE','Ativo'],['PAUSED','Pausado (sem IA e módulos do plano)']],current?.status||'SETUP');const test=check(form,'Ambiente de teste',current?.is_test||false);
    const save=add(form,'button','Salvar contrato','primary wide');save.type='submit';form.onsubmit=async e=>{e.preventDefault();save.disabled=true;try{const data={plan_id:plan.value||null,status:state.value,is_test:test.checked};const old=binding(c);const saved=await write('exe_company_plans',old?'PATCH':'POST',old?{tenant_id:'eq.'+c.id}:null,old?{...data,updated_at:new Date().toISOString()}:{...data,tenant_id:c.id});if(old)Object.assign(old,saved);else bindings.push(saved);draw();note('Configuração comercial salva.')}catch(err){note(error(err))}finally{save.disabled=false}};
    btn(config,'Gerenciar integrações desta empresa',()=>{selectedIntegrationCompany=c.id;go('integrations')},'secondary');
    void pixPanel(detail,c.id,true);void edUpload(detail,c.id);
@@ -310,6 +311,27 @@ async function blogPage(parent){
   }
  }
  editorForm();await listPosts();
+}
+
+async function upgradesPage(p,ticket){
+ const data=await rpc('exe_subscription',{action:'queue'});
+ const current=()=>token&&view==='upgrades'&&ticket===rev;
+ if(!current())return;
+ const top=box(p,'Pedidos de upgrade','Aprove somente após confirmar as condições comerciais com a empresa. A aprovação libera os recursos imediatamente e não processa pagamentos.');
+ btn(top,'Atualizar pedidos',()=>go('upgrades'),'secondary');
+ if(!data?.length){empty(p,'Nenhum upgrade pendente.');return}
+ for(const item of data){
+  const b=box(p,item.company,item.current+' → '+item.target+' · '+money(item.price)+'/mês · '+Number(item.quota).toLocaleString('pt-BR')+' respostas de IA · '+dt(item.created));
+  const bar=add(b,'div',null,'actions');
+  async function decide(action){
+   if(!current()||!confirm((action==='approve'?'Confirmar contratação e liberar ':'Recusar o pedido de ')+item.target+' para '+item.company+'?'))return;
+   yes.disabled=no.disabled=true;
+   try{await rpc('exe_subscription',{action,ref:item.id});if(current())go('upgrades')}
+   catch{if(current()){yes.disabled=no.disabled=false;note('Atualize os pedidos. O contrato, preço ou pedido pode ter mudado.')}} 
+  }
+  const yes=btn(bar,'Aprovar upgrade',()=>decide('approve'),'primary');
+  const no=btn(bar,'Recusar',()=>decide('decline'),'secondary')
+ }
 }
 
 async function newsPage(parent,ticket){

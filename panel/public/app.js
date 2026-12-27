@@ -2,6 +2,7 @@
 const URL="https://zbqyqdabnsgptgnffoum.supabase.co", KEY="sb_publishable_evCHEPWx7BJe5v4wY2dc7w_Q2iUOkKY";
 const $=id=>document.getElementById(id);
 const paths={
+ subscription:['M3 5h18v14H3zM3 10h18M6 15h5'],
  operations:['M3 21h18M4 21V7h8v14M12 21V3h8v18'],
  plans:['M3 6h18v12H3zM3 10h18M6 15h4'],
  costs:['M4 20h16M6 16l4-5 3 2 5-7M14 6h4v4'],
@@ -36,11 +37,13 @@ let assistantName='Luiza',assistantTitle='Atendimento';
 const sectorNames={ATENDIMENTO:'Atendimento inicial',FINANCEIRO:'Financeiro',TECNICO:'Técnico',SUPORTE:'Suporte',ADMINISTRACAO:'Administração'};
 const stateNames={NEW:'Novo',OPEN:'Em atendimento',WAITING:'Aguardando',TRANSFERRED:'Transferido',RESOLVED:'Concluído',CLOSED:'Encerrado'};
 const labels={admin:'Administrador',team:'Equipe',client:'Cliente'};
-const pages={proposals:['▣','Propostas comerciais','Revise os rascunhos gerados pelo assistente e defina valores antes de enviar.'],dashboard:['◫','Visão geral','Acompanhe os indicadores e a operação da sua empresa.'],chat:['◎','Caixa de entrada','Gerencie conversas, automação e encaminhamentos em um só lugar.'],history:['◷','Histórico','Consulte atendimentos e as transferências registradas.'],products:['▣','Produtos','Cadastre os produtos e o conhecimento comercial.'],services:['◇','Serviços','Descreva os serviços, valores, prazos e setores.'],stock:['▤','Estoque','Controle a disponibilidade real e consulte as movimentações.'],knowledge:['✧','Base de conhecimento','Ensine o assistente sobre sua empresa com informações verificadas.'],sectors:['▦','Setores','Organize filas e responsabilidades da sua equipe.'],team:['♙','Equipe','Autorize contas individuais para cada setor.'],crm:['♧','Cadastro de clientes','Gerencie contatos comerciais, dados cadastrais e propostas.'],clients:['♧','Acessos de clientes','Gerencie o acesso ao portal de atendimento.'],luiza:['✦','Assistente virtual','Identidade, comportamento e automação por canal.'],legacy:['↗','Histórico WhatsApp','Consulte as conversas armazenadas no módulo anterior.'],profile:['○','Meu perfil','Confira os dados e as permissões da sua conta.']};
+const pages={subscription:['◇','Meu plano','Consumo, limites e upgrade da empresa.'],proposals:['▣','Propostas comerciais','Revise os rascunhos gerados pelo assistente e defina valores antes de enviar.'],dashboard:['◫','Visão geral','Acompanhe os indicadores e a operação da sua empresa.'],chat:['◎','Caixa de entrada','Gerencie conversas, automação e encaminhamentos em um só lugar.'],history:['◷','Histórico','Consulte atendimentos e as transferências registradas.'],products:['▣','Produtos','Cadastre os produtos e o conhecimento comercial.'],services:['◇','Serviços','Descreva os serviços, valores, prazos e setores.'],stock:['▤','Estoque','Controle a disponibilidade real e consulte as movimentações.'],knowledge:['✧','Base de conhecimento','Ensine o assistente sobre sua empresa com informações verificadas.'],sectors:['▦','Setores','Organize filas e responsabilidades da sua equipe.'],team:['♙','Equipe','Autorize contas individuais para cada setor.'],crm:['♧','Cadastro de clientes','Gerencie contatos comerciais, dados cadastrais e propostas.'],clients:['♧','Acessos de clientes','Gerencie o acesso ao portal de atendimento.'],luiza:['✦','Assistente virtual','Identidade, comportamento e automação por canal.'],legacy:['↗','Histórico WhatsApp','Consulte as conversas armazenadas no módulo anterior.'],profile:['○','Meu perfil','Confira os dados e as permissões da sua conta.']};
 let initialSearch='',currentCompanyName='';
 let token='',refreshToken='',me=null,view='dashboard',rev=0,selected=null,chatRefresh=null,sessionTimer=null,busy=false;
 const isAdmin=()=>me?.role==='admin',isStaff=()=>me&&me.role!=='client';
-const canCRM=()=>isAdmin()||(me?.role==='team'&&['SUPORTE','FINANCEIRO'].includes(me.sector));
+let contract={level:0,seats:0};
+const tierAccess=n=>contract.level>=n;
+const canCRM=()=>tierAccess(2)&&(isAdmin()||(me?.role==='team'&&['SUPORTE','FINANCEIRO'].includes(me.sector)));
 const el=(tag,text,cls)=>{const e=document.createElement(tag);if(text!==null&&text!==undefined)e.textContent=String(text);if(cls)e.className=cls;return e};
 const add=(p,tag,text,cls)=>{const e=el(tag,text,cls);p.append(e);return e};
 const clear=p=>p.replaceChildren();
@@ -104,10 +107,11 @@ async function count(t,params={}){const r=await request('/rest/v1/'+t+'?'+qp({se
 async function rpc(name,body){return (await request('/rest/v1/rpc/'+name,{method:'POST',body:JSON.stringify(body)})).json().catch(()=>null)}
 async function write(t,method,filters,body){const res=await request('/rest/v1/'+t+(filters?'?'+qp(filters):''),{method,headers:{Prefer:'return=representation'},body:JSON.stringify(body)});const rows=await res.json();if(!Array.isArray(rows)||rows.length!==1)throw Error('Alteração não confirmada.');return rows[0]}
 async function localApi(path,body){const r=await fetch('/.netlify/functions/'+path,{method:body?'POST':'GET',headers:{Authorization:'Bearer '+token,...(body?{'Content-Type':'application/json'}:{})},...(body?{body:JSON.stringify(body)}:{}),cache:'no-store',signal:AbortSignal.timeout(48000)});const data=await r.json().catch(()=>({}));if(!r.ok)throw Error(data.message||'Integração indisponível ('+r.status+').');return data}
-function logout(){resetMonitor();staffPhotos?.reset();clearReferenceReads();currentCompanyName='';assistantName='Luiza';assistantTitle='Atendimento';$('shell').classList.remove('chat-active');sidebarStatusAt=0;$('ai-side-status').hidden=true;setMenu(false);rev++;clearInterval(chatRefresh);clearTimeout(sessionTimer);chatRefresh=null;sessionTimer=null;const access=token;token='';refreshToken='';me=null;selected=null;view='dashboard';clear($('content'));$('shell').hidden=true;$('login').hidden=false;$('password').value='';$('login-error').textContent='';if(access)fetch(URL+'/auth/v1/logout',{method:'POST',headers:{apikey:KEY,Authorization:'Bearer '+access}}).catch(()=>{})}
+function logout(){contract={level:0,seats:0};resetMonitor();staffPhotos?.reset();clearReferenceReads();currentCompanyName='';assistantName='Luiza';assistantTitle='Atendimento';$('shell').classList.remove('chat-active');sidebarStatusAt=0;$('ai-side-status').hidden=true;setMenu(false);rev++;clearInterval(chatRefresh);clearTimeout(sessionTimer);chatRefresh=null;sessionTimer=null;const access=token;token='';refreshToken='';me=null;selected=null;view='dashboard';clear($('content'));$('shell').hidden=true;$('login').hidden=false;$('password').value='';$('login-error').textContent='';if(access)fetch(URL+'/auth/v1/logout',{method:'POST',headers:{apikey:KEY,Authorization:'Bearer '+access}}).catch(()=>{})}
 $('logout').onclick=logout;
 function scheduleRefresh(expires){clearTimeout(sessionTimer);sessionTimer=setTimeout(async()=>{if(!refreshToken)return;const old=refreshToken;try{const r=await fetch(URL+'/auth/v1/token?grant_type=refresh_token',{method:'POST',headers:{apikey:KEY,'Content-Type':'application/json'},body:JSON.stringify({refresh_token:old}),signal:AbortSignal.timeout(12000)});if(!r.ok)throw Error();const d=await r.json();if(refreshToken!==old)return;clearReferenceReads();token=d.access_token;refreshToken=d.refresh_token;scheduleRefresh(d.expires_in)}catch{if(refreshToken===old)logout()}},Math.max(15,(Number(expires)||3600)-60)*1000)}
-$('login-form').onsubmit=async e=>{e.preventDefault();const b=e.submitter;b.disabled=true;$('login-error').textContent='';try{const r=await fetch(URL+'/auth/v1/token?grant_type=password',{method:'POST',headers:{apikey:KEY,'Content-Type':'application/json'},body:JSON.stringify({email:$('email').value.trim(),password:$('password').value}),signal:AbortSignal.timeout(15000)});if(!r.ok)throw Error('Confira seu e-mail, senha e confirmação da conta.');const d=await r.json();if(!d.access_token)throw Error('Sessão inválida.');token=d.access_token;refreshToken=d.refresh_token||'';$('password').value='';const profiles=await list('luiza_accounts',{select:'user_id,tenant_id,display_name,role,sector,active',user_id:'eq.'+d.user.id,limit:'1'});if(!profiles.length||!profiles[0].active){const id=d.user.id;logout();throw Error('Conta ainda não autorizada. Informe ao administrador seu ID: '+id)}me=profiles[0];currentCompanyName='';try{const prefs=(await list('luiza_preferences',{select:'company_name',...scope(),limit:'1'}))[0];currentCompanyName=prefs?.company_name||''}catch{}scheduleRefresh(d.expires_in);$('login').hidden=true;$('shell').hidden=false;go(me.role==='client'?'chat':'dashboard',null,true)}catch(e){$('login-error').textContent=error(e)}finally{b.disabled=false}};
+$('login-form').onsubmit=async e=>{e.preventDefault();const b=e.submitter;b.disabled=true;$('login-error').textContent='';try{const r=await fetch(URL+'/auth/v1/token?grant_type=password',{method:'POST',headers:{apikey:KEY,'Content-Type':'application/json'},body:JSON.stringify({email:$('email').value.trim(),password:$('password').value}),signal:AbortSignal.timeout(15000)});if(!r.ok)throw Error('Confira seu e-mail, senha e confirmação da conta.');const d=await r.json();if(!d.access_token)throw Error('Sessão inválida.');token=d.access_token;refreshToken=d.refresh_token||'';$('password').value='';const profiles=await list('luiza_accounts',{select:'user_id,tenant_id,display_name,role,sector,active',user_id:'eq.'+d.user.id,limit:'1'});if(!profiles.length||!profiles[0].active){const id=d.user.id;logout();throw Error('Conta ainda não autorizada. Informe ao administrador seu ID: '+id)}me=profiles[0];currentCompanyName='';contract={level:0,seats:0};
+if(isStaff()){try{const result=await rpc('exe_subscription',{action:'read'});if(!me||me.user_id!==d.user.id)return;if(result)contract=result}catch{if(!me)return}}try{const prefs=(await list('luiza_preferences',{select:'company_name',...scope(),limit:'1'}))[0];currentCompanyName=prefs?.company_name||''}catch{}scheduleRefresh(d.expires_in);$('login').hidden=true;$('shell').hidden=false;go(me.role==='client'?'chat':'dashboard',null,true)}catch(e){$('login-error').textContent=error(e)}finally{b.disabled=false}};
 // Staff photos are available only inside an active corporate session.
 const staffPhotos=globalThis.ExeStaffAvatars?.create({
  identity:()=>token&&me?.active&&['admin','team'].includes(me.role)&&!document.body.classList.contains('exe-demo')?me:null,
@@ -200,7 +204,12 @@ async function refreshAiSidebar(force=false){
  }catch{if(me?.user_id===user){if(isAdmin())updateMonitor({problem:'offline'});clear(pane);pane.hidden=false;add(pane,'small','Estado da IA indisponível.')}}finally{sidebarStatusBusy=false}
 }
 
-function navigationGroups(){return isAdmin()?[['CENTRAL DE OPERAÇÕES',['dashboard','chat','history']],['GESTÃO COMERCIAL',['crm','proposals','products','services','stock']],['AUTOMAÇÃO',['luiza','knowledge']],['MINHA EMPRESA',['sectors','team','clients','profile']]]:me.role==='team'?[['CENTRAL DE OPERAÇÕES',['dashboard','chat','history']],['CONHECIMENTO',[...(canCRM()?['crm','proposals']:[]),'products','services','knowledge','profile']]]:[['MEU ATENDIMENTO',['chat','history','profile']]]}
+function navigationGroups(){
+ const groups=isAdmin()?[['CENTRAL DE OPERAÇÕES',['dashboard','chat','history']],['GESTÃO COMERCIAL',['crm','proposals','products','services','stock']],['AUTOMAÇÃO',['luiza','knowledge']],['MINHA EMPRESA',['sectors','team','clients','profile']]]:me.role==='team'?[['CENTRAL DE OPERAÇÕES',['dashboard','chat','history']],['CONHECIMENTO',[...(canCRM()?['crm','proposals']:[]),'products','services','knowledge','profile']]]:[['MEU ATENDIMENTO',['chat','history','profile']]];
+ if(isAdmin())groups.at(-1)[1].unshift('subscription');
+ const premium=['crm','proposals','products','services','stock','sectors'];
+ return groups.map(([title,items])=>[title,items.filter(k=>!premium.includes(k)||tierAccess(2))]).filter(([,items])=>items.length)
+}
 function buildNav(){
  clearInterval(monitorTimer);
  if(isAdmin()&&!document.body.classList.contains('exe-demo'))monitorTimer=setInterval(()=>{if(isAdmin())void refreshAiSidebar(true)},30000);
@@ -221,7 +230,7 @@ $('nav-compact').onclick=()=>setCompact(!$('shell').classList.contains('compact-
 $('menu-open').onclick=()=>setMenu(true);$('menu-close').onclick=()=>setMenu(false);$('menu-overlay').onclick=()=>setMenu(false);document.addEventListener('keydown',e=>{if(e.key==='Escape')setMenu(false)});
 for(const [id,name,label]of [['menu-open','menu',null],['nav-compact','menu',null],['menu-close','close',null],['refresh','refresh','Atualizar'],['logout','logout','Sair da conta']]){const b=$(id);b.replaceChildren(icon(name));if(label)add(b,'span',label);}
 $('password-toggle').onclick=()=>{const p=$('password'),b=$('password-toggle'),show=p.type==='password';p.type=show?'text':'password';b.textContent=show?'Ocultar':'Mostrar';b.setAttribute('aria-pressed',String(show));b.setAttribute('aria-label',show?'Ocultar senha':'Mostrar senha')};
-async function render(){if(!me)return;void staffPhotos?.refresh();clearInterval(chatRefresh);chatRefresh=null;const ticket=++rev;const cur=view;$('shell').classList.toggle('chat-active',cur==='chat'||cur==='history');note('');$('title').textContent=me.role==='client'&&cur==='chat'?'Meu atendimento':pages[cur][1];$('subtitle').textContent=pages[cur][2];document.querySelectorAll('.nav-button').forEach(b=>{const active=b.dataset.page===cur;b.classList.toggle('active',active);if(active)b.setAttribute('aria-current','page');else b.removeAttribute('aria-current')});$('breadcrumb').textContent=me.role==='client'?'PORTAL DO CLIENTE':'CENTRAL DE OPERAÇÕES · '+(currentCompanyName||'MINHA EMPRESA');$('global-search').hidden=false;const root=el('div');empty(root,'Carregando informações…');$('content').replaceChildren(root);const fresh=el('div');try{if(cur==='dashboard'){$('content').replaceChildren(fresh);await dashboard(fresh,ticket)}else if(cur==='chat'||cur==='history')await chat(fresh,cur==='history',ticket);else if(cur==='products'||cur==='services')await catalog(fresh,cur==='products'?'product':'service');else if(cur==='proposals')await proposalsPage(fresh);else if(cur==='crm')await customersPage(fresh);else if(cur==='stock')await stock(fresh);else if(cur==='knowledge')await knowledge(fresh);else if(cur==='sectors')await sectors(fresh);else if(cur==='team'||cur==='clients')await accounts(fresh,cur==='team'?'team':'client');else if(cur==='luiza')await prefs(fresh);else if(cur==='legacy')await legacy(fresh);else profile(fresh);if(rev===ticket&&cur!=='dashboard'){$('content').replaceChildren(fresh);staffPhotos?.repaint()}}catch(e){if(rev===ticket){note(error(e));clear($('content'));empty($('content'),'Não foi possível carregar esta página.')}}}
+async function render(){if(!me)return;void staffPhotos?.refresh();clearInterval(chatRefresh);chatRefresh=null;const ticket=++rev;const cur=view;$('shell').classList.toggle('chat-active',cur==='chat'||cur==='history');note('');$('title').textContent=me.role==='client'&&cur==='chat'?'Meu atendimento':pages[cur][1];$('subtitle').textContent=pages[cur][2];document.querySelectorAll('.nav-button').forEach(b=>{const active=b.dataset.page===cur;b.classList.toggle('active',active);if(active)b.setAttribute('aria-current','page');else b.removeAttribute('aria-current')});$('breadcrumb').textContent=me.role==='client'?'PORTAL DO CLIENTE':'CENTRAL DE OPERAÇÕES · '+(currentCompanyName||'MINHA EMPRESA');$('global-search').hidden=false;const root=el('div');empty(root,'Carregando informações…');$('content').replaceChildren(root);const fresh=el('div');try{if(cur==='dashboard'){$('content').replaceChildren(fresh);await dashboard(fresh,ticket)}else if(cur==='chat'||cur==='history')await chat(fresh,cur==='history',ticket);else if(cur==='products'||cur==='services')await catalog(fresh,cur==='products'?'product':'service');else if(cur==='proposals')await proposalsPage(fresh);else if(cur==='crm')await customersPage(fresh);else if(cur==='stock')await stock(fresh);else if(cur==='knowledge')await knowledge(fresh);else if(cur==='sectors')await sectors(fresh);else if(cur==='team'||cur==='clients')await accounts(fresh,cur==='team'?'team':'client');else if(cur==='subscription'&&isAdmin())await subscriptionPage(fresh,ticket);else if(cur==='luiza')await prefs(fresh);else if(cur==='legacy')await legacy(fresh);else profile(fresh);if(rev===ticket&&cur!=='dashboard'){$('content').replaceChildren(fresh);staffPhotos?.repaint()}}catch(e){if(rev===ticket){note(error(e));clear($('content'));empty($('content'),'Não foi possível carregar esta página.')}}}
 async function dashboard(p,revision=rev){
  const current=()=>rev===revision&&Boolean(me);
  const hero=add(p,'section',null,'card hero');const a=add(hero,'div');add(a,'span','VISÃO OPERACIONAL','eyebrow');add(a,'h2','Bem-vindo, '+me.display_name.split(' ')[0]+'.');add(a,'p','Gerencie sua operação, acompanhe as filas e mantenha o contexto de cada cliente em uma central unificada.');btn(a,'Abrir caixa de entrada',()=>go('chat'),'primary');add(hero,'div',null,'hero-art').append(icon('luiza'));
@@ -379,7 +388,7 @@ async function chat(p,history,revision){
  const tabs=add(left,'div',null,'inbox-tabs');const tabOptions=staff&&!history?[['all','Todos'],['ai','Assistente'],['queue','Fila'],['mine','Meus']]:[['all','Todos'],['open','Abertos'],['closed','Encerrados']];
  if(history)filterMode='closed';
  const tabButtons=new Map();for(const [id,label]of tabOptions){const b=btn(tabs,label,()=>{filterMode=id;drawList()},'filter-tab');tabButtons.set(id,b)}
- if(staff){const sectorFilter=select(left,'Setor',[['all','Todos os setores'],['ATENDIMENTO','Atendimento inicial'],...sectorsList],'all');sectorFilter.onchange=()=>{activeSector=sectorFilter.value;drawList()}}
+ if(staff&&tierAccess(2)){const sectorFilter=select(left,'Setor',[['all','Todos os setores'],['ATENDIMENTO','Atendimento inicial'],...sectorsList],'all');sectorFilter.onchange=()=>{activeSector=sectorFilter.value;drawList()}}
  const inbox=add(left,'div',null,'inbox');const more=btn(left,'Carregar conversas anteriores',async e=>{const b=e.currentTarget;b.disabled=true;threadPages++;try{await fetchList()}catch(err){threadPages--;note(error(err))}finally{b.disabled=false}},'ghost load-more');
  const middle=add(root,'section',null,'chat-col conversation-col');const context=staff?add(root,'aside',null,'chat-col context'):null;
  let detailsButton=null,closeDetailsButton=null;
@@ -450,7 +459,7 @@ async function chat(p,history,revision){
   else if(canClaim){const line=add(noticeArea,'div',null,'claim-banner');add(line,'strong','Aguardando seu setor · assistente disponível');btn(line,'Assumir conversa',()=>route('claim'),'primary')}
   else if(staff&&!owner){add(noticeArea,'p',closed(t)?'Atendimento encerrado.':t.sector==='ATENDIMENTO'?'O assistente está na fila inicial. Acompanhe a conversa; respostas humanas ficam bloqueadas.':t.assigned_to?'Responsável: '+(t.assigned_name||'Outro atendente')+'. Visualização somente.':'Encaminhado a '+labelSector(t.sector)+'. O assistente pode continuar até um atendente assumir.','read-only')}
   else if(closed(t))add(noticeArea,'p','Atendimento encerrado.','read-only');
-  if(owner){const quick=add(noticeArea,'div',null,'owner-quick-actions');btn(quick,'Devolver à automação',()=>route('return_ai'),'secondary');btn(quick,'Transferir / encerrar',()=>setDetails(true),'ghost')}
+  if(owner){const quick=add(noticeArea,'div',null,'owner-quick-actions');btn(quick,'Devolver à automação',()=>route('return_ai'),'secondary');btn(quick,tierAccess(2)?'Transferir / encerrar':'Encerrar',()=>setDetails(true),'ghost')}
  }
  function showContext(t,events){
   if(!ctx)return;clear(ctx);
@@ -460,7 +469,7 @@ async function chat(p,history,revision){
   const controls=add(ctx,'div',null,'context-actions');
   if(canCRM()){btn(controls,'Cadastro do cliente',()=>go('crm',t.id),'secondary');btn(controls,'Proposta comercial',()=>go('proposals',t.id),'secondary')}
   if(canClaim)add(controls,'p','O assistente continua disponível até um atendente assumir.','sub');
-  if(!ended&&(owner||(isAdmin()&&!t.assigned_to))){const opts=sectorsList.filter(([code])=>code!==t.sector);const s=select(controls,'Transferir para',opts,opts[0]?.[0]);btn(controls,'Transferir',()=>route('transfer',s.value),'secondary');if(t.sector!=='ATENDIMENTO'||owner)btn(controls,'Devolver à automação',()=>route('return_ai'),'ghost')}
+  if(tierAccess(2)&&!ended&&(owner||(isAdmin()&&!t.assigned_to))){const opts=sectorsList.filter(([code])=>code!==t.sector);const s=select(controls,'Transferir para',opts,opts[0]?.[0]);btn(controls,'Transferir',()=>route('transfer',s.value),'secondary');if(t.sector!=='ATENDIMENTO'||owner)btn(controls,'Devolver à automação',()=>route('return_ai'),'ghost')}
   if(!ended&&t.sector!=='ATENDIMENTO'&&t.assigned_to&&(owner||isAdmin()))btn(controls,'Liberar conversa',()=>route('release'),'ghost');
   if(owner){
    btn(controls,'Concluir atendimento',()=>route('resolve'),'secondary');
@@ -469,7 +478,7 @@ async function chat(p,history,revision){
   }
   if(staff&&t.status==='WAITING')add(controls,'p','Se o cliente não responder em 2 horas, o atendimento será encerrado automaticamente.','sub');
   if(ended&&(isAdmin()||(eligible(t)&&t.assigned_to===me.user_id)))btn(controls,'Reabrir atendimento',()=>route('reopen'),'secondary');
-  if(!ended&&t.channel==='whatsapp'&&canCRM()&&typeof edOrderPanel==='function')void edOrderPanel(ctx,t,async()=>{if(selected===t.id){signature='';await updateThread()}},section=>{
+  if(!ended&&t.channel==='whatsapp'&&tierAccess(3)&&canCRM()&&typeof edOrderPanel==='function')void edOrderPanel(ctx,t,async()=>{if(selected===t.id){signature='';await updateThread()}},section=>{
    if(selected!==t.id||!section.isConnected)return;
    const line=add(noticeArea,'div',null,'claim-banner');
    add(line,'strong','Pix informado · download pendente');
@@ -649,11 +658,55 @@ async function proposalsPage(p){
  }
 }
 
+async function subscriptionPage(parent,ticket){
+ const user=me.user_id;
+ const active=()=>me?.user_id===user&&ticket===rev&&view==='subscription';
+ const plan=await rpc('exe_subscription',{action:'read'});
+ if(!active()||!plan)return;
+ if(contract.level!==plan.level){clearReferenceReads();contract=plan;buildNav()}else contract=plan;
+ const qty=n=>Number(n||0).toLocaleString('pt-BR');
+ const heading=box(parent,plan.name||'Sem plano contratado',[{ACTIVE:'Ativo',SETUP:'Em implantação',PAUSED:'Pausado'}[plan.status]||'Consulte a gestão',plan.name?money(plan.price)+'/mês':''].filter(Boolean).join(' · '));
+ btn(heading,'Atualizar plano e consumo',()=>go('subscription'),'secondary');
+ if(plan.quota){
+  add(heading,'h3',qty(plan.used)+' de '+qty(plan.quota)+' respostas de IA');
+  const meter=add(heading,'progress');meter.max=plan.quota;meter.value=Math.min(plan.used,plan.quota);meter.setAttribute('aria-label','Uso da franquia mensal');
+  add(heading,'p',qty(Math.max(0,plan.quota-plan.used))+' restantes · '+plan.seats+' vaga(s) de atendente além do administrador.');
+  add(heading,'p','Inclui respostas automáticas em processamento. A franquia renova no dia 1º, no horário de Brasília. O upgrade mantém o consumo do mês.','sub');
+  if(plan.used>=plan.quota)add(heading,'p','Franquia esgotada. Continue o atendimento manual ou solicite um upgrade.','notice')
+ }
+ async function send(button,action,ref,option){
+  if(!active())return;
+  const prompt=option?'Solicitar o plano '+option.name+' por '+money(option.price)+'/mês? O pedido será analisado pela gestão, sem cobrança automática.':'Cancelar o pedido de upgrade?';
+  if(!confirm(prompt))return;
+  button.disabled=true;
+  try{await rpc('exe_subscription',{action,ref,expected_price:option?.price,expected_quota:option?.quota});if(active())go('subscription')}
+  catch{if(active()){button.disabled=false;note('Não foi possível concluir. Atualize o plano e confira se já existe um pedido.')}} 
+ }
+ const pending=plan.request?.state==='pending';
+ if(pending){
+  const b=box(parent,'Upgrade solicitado · '+plan.request.name,'Aguardando confirmação da gestão. Seu plano atual continua em vigor.');
+  btn(b,'Cancelar solicitação',e=>send(e.currentTarget,'cancel',plan.request.id),'secondary')
+ }else{
+  if(plan.request?.state==='declined')add(heading,'p','O último pedido não foi aprovado. Entre em contato com a equipe.','notice');
+  if(plan.options?.length){
+   add(parent,'h2','Fazer upgrade');
+   add(parent,'p','A mudança entra em vigor após a aprovação da gestão. Solicitar não gera cobrança automática.','sub');
+   for(const option of plan.options){
+    const panel=box(parent,option.name+' · '+money(option.price)+'/mês',qty(option.quota)+' respostas de IA por mês');
+    const ul=add(panel,'ul');for(const benefit of option.features||[])add(ul,'li',benefit);
+    btn(panel,'Solicitar '+option.name,e=>send(e.currentTarget,'request',option.id,option),'primary')
+   }
+  }
+ }
+ const more=box(parent,'Plano personalizado','Precisa de outra combinação de volume, atendentes ou integrações?');
+ const link=add(more,'a','Solicitar proposta personalizada ↗');link.href='https://exeai.com.br/planos/#personalizado';link.target='_blank';link.rel='noopener noreferrer'
+}
+
 async function catalog(p,kind){const rows=await list('luiza_catalog',{select:'*',...scope(),kind:'eq.'+kind,order:'name.asc',limit:'500'});const b=box(p,kind==='product'?'Catálogo de produtos':'Catálogo de serviços','O assistente consulta somente itens ativos e dados cadastrados.');const formArea=add(p,'div');if(isAdmin())btn(b,kind==='product'?'+ Novo produto':'+ Novo serviço',()=>editor(null),'primary');const search=add(b,'input');search.placeholder='Buscar nome, código ou categoria';const t=add(b,'div');function draw(){clear(t);const q=search.value.toLowerCase();table(t,['Nome / código','Categoria','Valor',kind==='product'?'Estoque':'Prazo','Situação',...(isAdmin()?['']:[])],rows.filter(x=>[x.name,x.sku,x.category].join(' ').toLowerCase().includes(q)),(r,x)=>{const c=cell(r,x.name);add(c,'div',x.sku||'Sem código','sub');cell(r,x.category||'—');cell(r,money(x.price));cell(r,kind==='product'?(x.stock===null?'Não informado':x.stock):(x.lead_time||'Sob consulta'));badge(cell(r,''),x.active?'Ativo':'Inativo',x.active?'':'neutral');if(isAdmin())btn(cell(r,''),'Editar',()=>editor(x))})}search.oninput=draw;draw();
 function editor(x){clear(formArea);const b=box(formArea,x?'Editar cadastro':'Novo cadastro');const f=add(b,'form',null,'formgrid');const name=field(f,'Nome','text',x?.name),sku=field(f,'Código / SKU','text',x?.sku),category=field(f,'Categoria','text',x?.category),price=field(f,'Preço em R$ (vazio = sob consulta)','number',x?.price);price.min=0;price.step='0.01';name.required=true;name.maxLength=160;const desc=field(f,'Descrição comercial','textarea',x?.description,true),details=field(f,'Função, características e orientações','textarea',x?.details,true);const stock=kind==='product'?field(f,'Quantidade em estoque (vazio = não informado)','number',x?.stock):null;if(stock){stock.min=0;stock.step=1}const lead=field(f,'Prazo / disponibilidade','text',x?.lead_time),sector=select(f,'Setor responsável',sectorsList,x?.sector||'SUPORTE');const active=check(f,'Cadastro ativo',x?.active??true);const a=add(f,'div',null,'actions wide');const save=add(a,'button','Salvar cadastro','primary');save.type='submit';btn(a,'Cancelar',()=>clear(formArea));const out=add(f,'p','','statusline wide');f.onsubmit=async e=>{e.preventDefault();save.disabled=true;try{const data={tenant_id:me.tenant_id,kind,name:name.value.trim(),sku:sku.value.trim(),category:category.value.trim(),price:price.value===''?null:Number(price.value),description:desc.value,details:details.value,stock:stock&&stock.value!==''?Number(stock.value):null,lead_time:lead.value,sector:sector.value,active:active.checked,updated_at:new Date().toISOString()};await write('luiza_catalog',x?'PATCH':'POST',x?{id:'eq.'+x.id,...scope()}:null,data);await render()}catch(e){out.textContent=error(e)}finally{save.disabled=false}};formArea.scrollIntoView({behavior:'smooth',block:'nearest'})}}
 async function stock(p){const [products,moves]=await Promise.all([list('luiza_catalog',{select:'id,name,sku,stock,active',...scope(),kind:'eq.product',order:'name.asc',limit:'500'}),list('luiza_stock_history',{select:'id,product_id,actor_name,previous_stock,new_stock,created_at',...scope(),order:'created_at.desc',limit:'100'})]);const b=box(p,'Estoque atual','Atualize a quantidade real. Cada alteração é registrada no histórico.');table(b,['Produto','Código','Quantidade',''],products,(r,x)=>{cell(r,x.name);cell(r,x.sku||'—');const c=cell(r,'');const n=add(c,'input');n.type='number';n.min=0;n.step=1;n.value=x.stock??'';n.setAttribute('aria-label','Estoque de '+x.name);btn(cell(r,''),'Salvar',async e=>{const z=e.currentTarget;z.disabled=true;try{await write('luiza_catalog','PATCH',{id:'eq.'+x.id,...scope()},{stock:n.value===''?null:Number(n.value),updated_at:new Date().toISOString()});await render()}catch(e){note(error(e))}finally{z.disabled=false}})});const names=new Map(products.map(x=>[x.id,x.name]));const h=box(p,'Últimas movimentações','Histórico gravado automaticamente pelo banco.');table(h,['Produto','Anterior','Novo','Responsável','Data'],moves,(r,x)=>{cell(r,names.get(x.product_id)||x.product_id);cell(r,x.previous_stock??'—');cell(r,x.new_stock??'—');cell(r,x.actor_name);cell(r,dt(x.created_at))})}
 async function knowledge(p){const rows=await list('luiza_knowledge',{select:'*',...scope(),order:'updated_at.desc',limit:'300'});const b=box(p,'Conhecimento da empresa','Políticas, perguntas frequentes, regras e instruções comerciais verificadas. Não cadastre senhas nem chaves.');const editor=add(p,'div');if(isAdmin())btn(b,'+ Nova informação',()=>edit(null),'primary');if(!rows.length)empty(b,'Ainda não existem informações cadastradas.');for(const x of rows){const c=add(b,'div',null,'row'),d=add(c,'div');add(d,'strong',x.title);add(d,'p',x.content,'text-wrap');badge(d,x.active?'Ativo':'Inativo',x.active?'':'neutral');if(isAdmin())btn(c,'Editar',()=>edit(x))}
-if(isAdmin())await learningReview(p);
+if(tierAccess(3)){if(isAdmin())await learningReview(p);}
 function edit(x){clear(editor);const c=box(editor,x?'Editar informação':'Nova informação');const f=add(c,'form',null,'formgrid');const title=field(f,'Título','text',x?.title,true),body=field(f,'Conteúdo','textarea',x?.content,true),active=check(f,'Disponível para o assistente',x?.active??true);title.required=body.required=true;title.maxLength=180;body.maxLength=12000;const a=add(f,'div',null,'actions wide'),save=add(a,'button','Salvar informação','primary');save.type='submit';btn(a,'Cancelar',()=>clear(editor));f.onsubmit=async e=>{e.preventDefault();save.disabled=true;try{await write('luiza_knowledge',x?'PATCH':'POST',x?{id:'eq.'+x.id,...scope()}:null,{tenant_id:me.tenant_id,title:title.value.trim(),content:body.value.trim(),active:active.checked,updated_at:new Date().toISOString()});await render()}catch(e){note(error(e))}finally{save.disabled=false}};editor.scrollIntoView({behavior:'smooth'})}}
 async function learningReview(p){
  const b=box(p,'Aprendizado contínuo','A memória da conversa é recuperada automaticamente. Respostas humanas podem virar conhecimento da empresa somente após revisão do administrador. Não inclua informações pessoais, senhas, dados de pagamento ou preços desatualizados.');
@@ -710,13 +763,13 @@ async function sectors(p){
 async function accountApi(action,data={}){
  const session=token;if(!session)throw Error('Entre novamente.');
  const r=await fetch(URL+'/functions/v1/exe-management',{method:'POST',headers:{apikey:KEY,Authorization:'Bearer '+session,'Content-Type':'application/json'},body:JSON.stringify({action,data}),cache:'no-store',signal:AbortSignal.timeout(40000)});
- const x=await r.json().catch(()=>({}));if(!r.ok)throw Error(x.message||'Não foi possível concluir ('+r.status+').');return x.data
+ const x=await r.json().catch(()=>({}));if(!r.ok)throw Error(/cinco usuários|EXE_TEAM_LIMIT/.test(x.message||'')?'Limite de atendentes atingido. Desative um acesso ou solicite um upgrade em Meu plano.':x.message||'Não foi possível concluir ('+r.status+').');return x.data
 }
 async function renderAccessManager(p,tenant,rows,{filter=null,onReload}={}){
  const b=box(p,filter==='team'?'Equipe por setor':'Clientes autorizados','Crie logins reais de e-mail e senha e gerencie o acesso. Não é necessário cadastrar UUIDs no Supabase.');
  const area=add(p,'div');const roles=[['team','Atendente'],['client','Cliente do portal']];
  const shown=filter?rows.filter(x=>x.role===filter):rows;
- const top=add(b,'div',null,'toolbar');const seats=rows.filter(x=>x.role==='team'&&x.active).length;if(filter==='team')add(b,'p',seats+' de 5 usuários de equipe ativos. Desative um acesso para liberar uma vaga.','notice');const newLogin=btn(top,filter==='team'?'Novo atendente':'Novo login',()=>edit(null),'primary');newLogin.disabled=filter==='team'&&seats>=5;
+ const top=add(b,'div',null,'toolbar');const seats=rows.filter(x=>x.role==='team'&&x.active).length;if(filter==='team')add(b,'p',seats+' de '+contract.seats+' usuários de equipe ativos. Desative um acesso para liberar uma vaga.','notice');const newLogin=btn(top,filter==='team'?'Novo atendente':'Novo login',()=>edit(null),'primary');newLogin.disabled=filter==='team'&&(seats>=5||seats>=contract.seats);
  const search=add(top,'input');search.placeholder='Buscar nome ou e-mail';search.setAttribute('aria-label','Buscar login');const listArea=add(b,'div');
  function draw(){clear(listArea);const q=search.value.trim().toLowerCase();table(listArea,['Nome / e-mail','Perfil','Setor','Acesso',''],shown.filter(x=>[x.display_name,x.email].join(' ').toLowerCase().includes(q)),(r,x)=>{const name=cell(r,'');if(staffPhotos&&x.role==='team')staffPhotos.person(name,x.user_id,x.display_name);else add(name,'span',x.display_name);add(name,'div',x.email||'—','sub');cell(r,labels[x.role]||x.role);cell(r,x.sector?labelSector(x.sector):'—');badge(cell(r,''),x.active?'Ativo':'Desativado',x.active?'':'warn');const action=cell(r,'');if(x.user_id!==me.user_id&&x.role!=='admin')btn(action,'Editar acesso',()=>edit(x),'secondary');else add(action,'small','Protegido')})}
  search.oninput=draw;draw();
@@ -725,11 +778,11 @@ async function renderAccessManager(p,tenant,rows,{filter=null,onReload}={}){
   const mail=field(f,'E-mail do login','email',x?.email||'');mail.required=true;mail.maxLength=254;mail.autocomplete='off';
   const opts=x?[[x.role,labels[x.role]||x.role]]:filter?roles.filter(([r])=>r===filter):roles;
   const role=select(f,'Perfil de acesso',opts,x?.role||filter||'team');role.disabled=Boolean(x);
-  const sector=select(f,'Setor de atendimento',sectorsList,x?.sector||'SUPORTE');
+  const sector=select(f,'Setor de atendimento',tierAccess(2)?sectorsList:[['SUPORTE','Suporte']],x?.sector||'SUPORTE');
   function roleChanged(){sector.parentElement.hidden=role.value!=='team';sector.disabled=role.value!=='team'}role.onchange=roleChanged;roleChanged();
   let password=null,active=null;
   password=field(f,x?'Nova senha (opcional)':'Senha inicial','password','',true);password.required=!x;password.minLength=12;password.maxLength=72;password.autocomplete='new-password';
-  if(x){active=check(f,'Permitir acesso à plataforma',x.active);add(f,'p','Desativar o acesso mantém o histórico. Ao alterar e-mail ou senha, as sessões de atualização do usuário são encerradas. Confira se o e-mail pertence ao funcionário.','sub wide')}
+  if(x){active=check(f,'Permitir acesso à plataforma',x.active);if(x.role==='team'&&!x.active&&seats>=contract.seats){active.disabled=true;add(f,'p','Para reativar, libere uma vaga ou solicite um upgrade em Meu plano.','notice wide')}add(f,'p','Desativar o acesso mantém o histórico. Ao alterar e-mail ou senha, as sessões de atualização do usuário são encerradas. Confira se o e-mail pertence ao funcionário.','sub wide')}
   else add(f,'p','Use uma senha única com pelo menos 12 caracteres. O funcionário entra diretamente com o e-mail e a senha; não é preciso solicitar ativação por e-mail. Compartilhe a credencial por um canal seguro.','sub wide')
   const a=add(f,'div',null,'actions wide');const save=add(a,'button',x?'Salvar acesso':'Criar login','primary');save.type='submit';btn(a,'Cancelar',()=>clear(area),'ghost');let provisionId=crypto.randomUUID(),lastIdentity='';
   f.onsubmit=async e=>{e.preventDefault();save.disabled=true;try{
@@ -766,7 +819,7 @@ async function prefs(p){
  const visual=check(bg,'Permitir análise de imagens recebidas (WhatsApp)',x.media_analysis_enabled===true);
  add(bg,'p','A análise de imagens usa o modelo da OpenAI apenas com mídias recentes da conversa autorizada. Pode aumentar o consumo de IA. Quando não houver imagem disponível, o assistente informa a limitação.','sub wide');
  const extras=box(f,'Áudio, PDF e pesquisa no WhatsApp','Defina quantas tentativas a empresa permite por mês. Use zero para desligar cada recurso.');
- const limits=add(extras,'div',null,'formgrid');
+ extras.hidden=!tierAccess(3);const limits=add(extras,'div',null,'formgrid');
  const caps={};
  for(const [key,label] of [['wa_audio_limit','Áudios de até 2 MB'],['wa_pdf_limit','PDFs de até 1 MB'],['wa_search_limit','Pesquisas na internet']]){
   const el=field(limits,label,'number',String(x[key]??0));
@@ -782,12 +835,12 @@ async function prefs(p){
  const bar=add(f,'div',null,'settings-actions');add(bar,'span','As alterações valem para novas respostas.','sub');const save=add(bar,'button','Salvar configurações','primary');save.type='submit';
  f.onsubmit=async e=>{e.preventDefault();save.disabled=true;try{
   const data={assistant_name:agent.value.trim(),assistant_title:title.value.trim(),company_name:name.value.trim(),max_reply_chars:Number(length.value),conversation_style:preset.value,reply_emoji:emojis.checked,signature_each_reply:signature.checked,media_analysis_enabled:visual.checked,ai_enabled:enabled.checked,auto_web_enabled:automatic.checked,auto_site_enabled:siteAuto.checked,auto_whatsapp_enabled:waAuto.checked,updated_at:new Date().toISOString()};
-  for(const [key,el] of Object.entries(caps))data[key]=Number(el.value);
+  if(tierAccess(3))for(const [key,el] of Object.entries(caps))data[key]=Number(el.value);
   for(const [key]of groups)data[key]=fields[key].value.trim();
   if(!data.assistant_name||!data.assistant_title)throw Error('Informe o nome e o cargo do assistente.');
   const saved=await write('luiza_preferences','PATCH',scope(),data);assistantName=saved.assistant_name;assistantTitle=saved.assistant_title;void refreshAiSidebar(true);note('Configurações salvas.');
  }catch(e){note(error(e))}finally{save.disabled=false}};
- if(isAdmin())void pixPanel(p,me.tenant_id,false);
+ if(isAdmin()&&tierAccess(3))void pixPanel(p,me.tenant_id,false);
  const preview=box(p,'Laboratório de atendimento','Teste as configurações salvas e o conhecimento da empresa. Utiliza a OpenAI, sem enviar mensagens.');
  const question=field(preview,'Mensagem de teste','textarea','');question.maxLength=1600;const result=add(preview,'div',null,'preview-result');
  btn(preview,'Testar resposta',async e=>{if(!question.value.trim()){note('Digite uma mensagem de teste.');return}const b=e.currentTarget;b.disabled=true;clear(result);add(result,'p','Gerando resposta…');try{const data=await localApi('luiza',{mode:'preview',prompt:question.value.trim()});clear(result);add(result,'strong',assistantName+' - '+assistantTitle);add(result,'p',data.reply,'text-wrap');info(result,'Encaminhamento',data.sector?labelSector(data.sector):'Não necessário','neutral')}catch(e){clear(result);add(result,'p',error(e),'error')}finally{b.disabled=false}},'primary');

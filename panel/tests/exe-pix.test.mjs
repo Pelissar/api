@@ -65,7 +65,7 @@ test('checkout runs without a model, checks the lease and stops on takeover',asy
   const fetcher=async(url,opt)=>{
    const name=new URL(url).pathname.split('/').at(-1);
    const params=JSON.parse(opt.body||'{}');
-   const rows={luiza_wa_claim:job,luiza_preferences:[{ai_enabled:true,auto_whatsapp_enabled:true}],luiza_messages:[customer('confirmo'),prev],
+   const rows={luiza_wa_claim:{...job,plan_level:3},luiza_preferences:[{ai_enabled:true,auto_whatsapp_enabled:true}],luiza_messages:[customer('confirmo'),prev],
    luiza_threads:[{sector:'ATENDIMENTO',status:'OPEN',wa_phone_number_id:'12345'}],luiza_catalog:[],luiza_knowledge:[],exe_proposals:[],exe_pix_context:context,luiza_wa_finish:true};
    if(Object.hasOwn(rows,name))return Response.json(rows[name]);
    if(name==='exe_pix_prepare'){

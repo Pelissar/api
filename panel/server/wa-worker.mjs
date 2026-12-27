@@ -48,16 +48,21 @@ export async function runQueue({env=process.env,fetcher=fetch,channels:providedC
  try{j=await rpc('luiza_wa_claim',{});if(!j)return {state:'empty'}}catch(e){say('unavailable',safeReason(e));return {state:'unavailable'}}
  const finish=(provider,error,retry)=>rpc('luiza_wa_finish',{p_id:j.id,p_lease:j.lease,p_provider_id:provider,p_error:error,p_retry:retry});
  try{
+  const level=[1,2,3].includes(j.plan_level)?j.plan_level:0;
+  const sales=level>=2, advanced=level===3;
+  if((j.kind==='ai'&&!level)||(j.kind==='proposal'&&!sales)||(['delivery','pix_copy'].includes(j.kind)&&!advanced)){
+   await finish(null,'plan_required',false);return {state:'cancelled'};
+  }
   let body=j.body,handoff=j.handoff,proposal=null,step=null;
   if(j.kind==='ai'&&!body){
    const key=env.OPENAI_API_KEY?.trim();if(!key)throw Error('openai_key_missing');
    const [prefs,hist,catalog,knowledge,threads,proposals]=await Promise.all([
     list('luiza_preferences',{select:'*',tenant_id:'eq.'+j.tenant_id,limit:'1'}),
     list('luiza_messages',{select:'id,author_role,author_name,body,created_at,wa_origin,wa_image_id',thread_id:'eq.'+j.thread_id,internal:'eq.false',order:'created_at.desc,id.desc',limit:'24'}),
-    list('luiza_catalog',{select:'kind,name,sku,category,description,details,price,stock,lead_time,sector',tenant_id:'eq.'+j.tenant_id,active:'eq.true',order:'updated_at.desc',limit:'500'}),
+    !sales?[]:list('luiza_catalog',{select:'kind,name,sku,category,description,details,price,stock,lead_time,sector',tenant_id:'eq.'+j.tenant_id,active:'eq.true',order:'updated_at.desc',limit:'500'}),
     list('luiza_knowledge',{select:'title,content',tenant_id:'eq.'+j.tenant_id,active:'eq.true',order:'updated_at.desc',limit:'200'}),
     list('luiza_threads',{select:'sector,status,assigned_to,ai_paused,phone,wa_phone_number_id',id:'eq.'+j.thread_id,tenant_id:'eq.'+j.tenant_id,limit:'1'}),
-    list('exe_proposals',{select:'id,title,status,created_at',thread_id:'eq.'+j.thread_id,tenant_id:'eq.'+j.tenant_id,order:'created_at.desc,id.desc',limit:'2'})
+    !sales?[]:list('exe_proposals',{select:'id,title,status,created_at',thread_id:'eq.'+j.thread_id,tenant_id:'eq.'+j.tenant_id,order:'created_at.desc,id.desc',limit:'2'})
    ]);
    const t=threads[0];
    const waiting=t?.status==='TRANSFERRED'&&!t.assigned_to&&['FINANCEIRO','TECNICO','SUPORTE'].includes(t.sector);
@@ -69,13 +74,13 @@ export async function runQueue({env=process.env,fetcher=fetch,channels:providedC
    const latestClient=hist.find(m=>m.author_role==='client'&&m.wa_origin!=='history');
    const pref=prefs[0], marker=attachmentKind(latestClient);
    let answer,attachment=null;
-   const shop=await aftercare({j,hist,rpc,key,fetcher,channels})||await epsonStep({hist,j,rpc,preferences:pref});
+   const shop=advanced&&(await aftercare({j,hist,rpc,key,fetcher,channels})||await epsonStep({hist,j,rpc,preferences:pref}));
    if(shop){answer=shop;step=shop.step}
    else if(publicQuery(latestClient.body).requested){
-    const search=createWebResearch({job:j,tenantId:j.tenant_id,enabled:pref.wa_search_limit>0,channel:'whatsapp',rpc,key,fetcher});
+    const search=createWebResearch({job:j,tenantId:j.tenant_id,enabled:advanced&&pref.wa_search_limit>0,channel:'whatsapp',rpc,key,fetcher});
     answer=await search(latestClient.body,{maxChars:pref.max_reply_chars});
    }else if(marker){
-    const enabled=marker==='audio'?pref.wa_audio_limit>0:pref.wa_pdf_limit>0;
+    const enabled=advanced&&(marker==='audio'?pref.wa_audio_limit>0:pref.wa_pdf_limit>0);
     const result=await processAttachment({enabled,job:j,message:latestClient,phoneNumberId:t.wa_phone_number_id,channels,rpc,key,fetcher});
     if(result.state==='ready')attachment=result.context;
     else answer={proposal:null,sector:null,reply:'Recebi seu anexo, mas não consegui analisar o conteúdo. Pode enviar os detalhes por texto ou pedir para falar com a equipe?'};
@@ -87,13 +92,13 @@ export async function runQueue({env=process.env,fetcher=fetch,channels:providedC
     const topic=contextQuery({latest:[latestClient],history:hist});
     const recallQuery=topic.secondary.length?topic.secondary.join(' '):String(latestClient?.body||'');
     const [profile,memory,quoteContext,imageInput]=await Promise.all([
-     !attachment&&phone?list('exe_customers',{select:'full_name,person_type,company_name,trade_name,email,city,state,document,postal_code,address',tenant_id:'eq.'+j.tenant_id,phone:'eq.'+phone,limit:'1'}).then(rows=>rows[0]||null):Promise.resolve(null),
+     sales&&!attachment&&phone?list('exe_customers',{select:'full_name,person_type,company_name,trade_name,email,city,state,document,postal_code,address',tenant_id:'eq.'+j.tenant_id,phone:'eq.'+phone,limit:'1'}).then(rows=>rows[0]||null):Promise.resolve(null),
      attachment?[]:rpc('exe_recall_context',{p_thread:j.thread_id,p_tenant:j.tenant_id,p_query:recallQuery.slice(0,1600),p_exclude:hist.map(m=>m.id).filter(Boolean)}).catch(()=>[]),
-     attachment?null:rpc('exe_quote_context',{p_thread:j.thread_id,p_tenant:j.tenant_id,p_source:j.source_id}).catch(()=>null),
+     !sales||attachment?null:rpc('exe_quote_context',{p_thread:j.thread_id,p_tenant:j.tenant_id,p_source:j.source_id}).catch(()=>null),
      !attachment&&prefs[0].media_analysis_enabled===true?recentImageInput(hist,t.wa_phone_number_id,channels,fetcher):Promise.resolve(null)
     ]);
     if(quoteContext?.id&&quoteContext.id!==proposals[0]?.id)throw Error('proposal_context_changed');
-    const replyOptions={attachment,proposalSent:j.proposal_sent===true&&quoteContext?.matches_current===true,customerProfile:attachment?null:profile,preferences:prefs[0],history:attachment?[latestClient]:hist,catalog,knowledge,memory,channel:'whatsapp',pendingSector:waiting?t.sector:null,proposalEnabled:!attachment,existingProposal:!attachment&&proposals[0]?{...proposals[0],multiple:proposals.length>1}:null,quoteContext,key,model:env.OPENAI_MODEL||'gpt-4o-mini',fetcher};
+    const replyOptions={attachment,proposalSent:j.proposal_sent===true&&quoteContext?.matches_current===true,customerProfile:attachment?null:profile,preferences:prefs[0],history:attachment?[latestClient]:hist,catalog,knowledge,memory,channel:'whatsapp',pendingSector:waiting?t.sector:null,proposalEnabled:sales&&!attachment,existingProposal:!attachment&&proposals[0]?{...proposals[0],multiple:proposals.length>1}:null,quoteContext,key,model:env.OPENAI_MODEL||'gpt-4o-mini',fetcher};
     try{answer=await generateReply({...replyOptions,imageInput})}catch(e){if(attachment){answer=attachmentFallback(waiting)}else if(!imageInput||!/^openai_http_(400|413|415|422)$/.test(String(e?.message)))throw e;else answer=await generateReply(replyOptions);}
    }
    body=answer.reply;handoff=answer.sector;proposal=answer.proposal;
@@ -102,7 +107,8 @@ export async function runQueue({env=process.env,fetcher=fetch,channels:providedC
     body='Vou chamar o Financeiro para conferir os dados de pagamento. Aguarde a confirmação da equipe.';handoff='FINANCEIRO';proposal=null;
    }
   }
-  const prepared=step||j.kind==='ai'&&j.body?.includes('EpsonDesk')?
+  if(!sales&&j.kind==='ai'){proposal=null;if(handoff)handoff='SUPORTE'}
+  const prepared=step||advanced&&j.kind==='ai'&&j.body?.includes('EpsonDesk')?
    await rpc('exe_pix_prepare',{p_id:j.id,p_lease:j.lease,p_body:body,p_handoff:handoff??null,p_step:step}):proposal?await rpc('luiza_wa_prepare_proposal',{p_id:j.id,p_lease:j.lease,p_proposal:proposal}):await rpc('luiza_wa_prepare',{p_id:j.id,p_lease:j.lease,p_body:body??null,p_handoff:handoff??null});
   if(!prepared)return {state:'cancelled'};
   const matched=channels.filter(c=>c.phone_number_id===prepared.phone_number_id);
