@@ -135,6 +135,16 @@ function logout(){window.location.href='/demo.html?view=dashboard'}
 function renderWhatsAppPhoto(parent){add(parent,'small','Anexos reais não são disponibilizados na demonstração.','sub')}
 
 
+if(window.parent && window.parent!==window){
+ window.addEventListener('message',event=>{
+  if(event.source!==window.parent||event.origin!==location.origin||event.data?.type!=='exe-preview-size')return;
+  const width=event.data.width;
+  if(!Number.isInteger(width)||width<200||width>4096)return;
+  document.body.style.setProperty('--preview-width',width+'px');
+  document.body.classList.toggle('narrow-preview',width<=440);
+ });
+}
+
 function clearReferenceReads(){}
 
 let sidebarStatusAt=0,sidebarStatusBusy=false;

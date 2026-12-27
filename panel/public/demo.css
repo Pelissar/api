@@ -32,3 +32,11 @@ html,body.exe-demo{min-width:0}
  body.exe-demo .shell .chat-layout{min-height:390px}
  body.exe-demo .demo-ribbon strong{font-size:11px;overflow-wrap:anywhere}
 }
+body.exe-demo,body.exe-demo .demo-ribbon{max-width:min(100%,var(--preview-width,100%))}
+body.exe-demo.narrow-preview .shell .top-actions,
+body.exe-demo.narrow-preview .shell .chat-head .avatar{display:none}
+body.exe-demo.narrow-preview .shell .chat-head{display:grid;grid-template-columns:auto minmax(0,1fr);gap:5px}
+body.exe-demo.narrow-preview .shell .chat-head .context-toggle{grid-column:1/-1;width:100%;max-width:none;padding:5px;min-height:30px}
+body.exe-demo.narrow-preview .shell .hero{padding:14px;overflow-wrap:anywhere}
+body.exe-demo.narrow-preview .shell .hero h2{font-size:19px}
+body.exe-demo.narrow-preview .shell .chat-layout{min-height:390px}

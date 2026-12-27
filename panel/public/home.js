@@ -113,3 +113,12 @@ document.addEventListener('click',event=>{
  else if(link.hash==='#produto'||link.classList.contains('stage-open'))conversion('open_demo');
 });
 lead?.addEventListener('submit',()=>conversion('request_demo'));
+
+// A sandboxed frame may inherit a different zoom level from the storefront.
+// Send only the available layout width, never visitor or account information.
+if(demoFrame){
+ const fitPreview=()=>demoFrame.contentWindow?.postMessage({type:'exe-preview-size',width:demoFrame.clientWidth},'*');
+ demoFrame.addEventListener('load',fitPreview);
+ if('ResizeObserver' in window)new ResizeObserver(fitPreview).observe(demoFrame);
+ fitPreview();
+}
