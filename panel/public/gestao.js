@@ -2,6 +2,7 @@
 const URL="https://zbqyqdabnsgptgnffoum.supabase.co",KEY="sb_publishable_evCHEPWx7BJe5v4wY2dc7w_Q2iUOkKY";
 const $=id=>document.getElementById(id);
 const paths={
+ blog:['M5 3h14v18H5zM8 8h8m-8 4h8m-8 4h5'],
  operations:['M3 21h18M4 21V7h8v14M12 21V3h8v18'],
  plans:['M3 6h18v12H3zM3 10h18M6 15h4'],
  costs:['M4 20h16M6 16l4-5 3 2 5-7M14 6h4v4'],
@@ -34,7 +35,7 @@ function icon(name){const s=document.createElementNS('http://www.w3.org/2000/svg
 
 
 let token='',refreshToken='',sessionTimer=null,view='companies',rev=0,selectedCompany=null,selectedIntegrationCompany=null;
-const pages={companies:['Empresas cadastradas','Cadastro, contratos e responsáveis das empresas.'],plans:['Planos comerciais','Gerencie os planos publicados.'],costs:['Custos e precificação','Parâmetros internos e simulação de margem.'],integrations:['Integrações das empresas','Gerencie conexões técnicas e canais de WhatsApp.'],profile:['Minha conta','Segurança do seu acesso administrativo.']};
+const pages={blog:['Blog da EXE AI','Crie, revise e publique artigos sem gerar um novo deploy.'],companies:['Empresas cadastradas','Cadastro, contratos e responsáveis das empresas.'],plans:['Planos comerciais','Gerencie os planos publicados.'],costs:['Custos e precificação','Parâmetros internos e simulação de margem.'],integrations:['Integrações das empresas','Gerencie conexões técnicas e canais de WhatsApp.'],profile:['Minha conta','Segurança do seu acesso administrativo.']};
 const el=(tag,text,cls)=>{const e=document.createElement(tag);if(text!==null&&text!==undefined)e.textContent=String(text);if(cls)e.className=cls;return e};
 const add=(p,tag,text,cls)=>{const e=el(tag,text,cls);p.append(e);return e};
 const clear=p=>p.replaceChildren();
@@ -77,7 +78,7 @@ $('login-form').onsubmit=async e=>{e.preventDefault();const b=e.submitter;b.disa
  const d=await r.json();if(!d.access_token)throw Error('Sessão inválida.');token=d.access_token;refreshToken=d.refresh_token||'';$('password').value='';const access=await managementApi('access');if(access?.owner!==true){logout();throw Error('Conta não autorizada.')}
  scheduleRefresh(d.expires_in);$('login').hidden=true;$('shell').hidden=false;$('top-account-name').textContent=d.user?.email||'Administrador';const p=$('profile');clear(p);add(p,'div','E','avatar');const q=add(p,'div');add(q,'strong','Gestão EXE AI');add(q,'small','Acesso administrativo');buildNav();go('companies');
 }catch(err){if(token)logout();$('login-error').textContent=error(err)}finally{b.disabled=false}};
-function buildNav(){const n=$('nav');clear(n);for(const [label,items]of [['CENTRAL DE OPERAÇÕES',['companies']],['GESTÃO COMERCIAL',['plans','costs']],['INFRAESTRUTURA',['integrations']],['CONTA',['profile']]]){add(n,'div',label,'nav-group');for(const key of items){const b=btn(n,'',()=>go(key),'nav-button');b.dataset.page=key;b.append(icon(key));add(b,'span',pages[key][0])}}}
+function buildNav(){const n=$('nav');clear(n);for(const [label,items]of [['CENTRAL DE OPERAÇÕES',['companies']],['GESTÃO COMERCIAL',['plans','costs','blog']],['INFRAESTRUTURA',['integrations']],['CONTA',['profile']]]){add(n,'div',label,'nav-group');for(const key of items){const b=btn(n,'',()=>go(key),'nav-button');b.dataset.page=key;b.append(icon(key));add(b,'span',pages[key][0])}}}
 function setMenu(open){$('sidebar').classList.toggle('open',open);$('menu-overlay').hidden=!open;$('menu-open').setAttribute('aria-expanded',String(open));}
 function go(v){if(!Object.hasOwn(pages,v)||!token)return;view=v;setMenu(false);render()}
 $('refresh').onclick=()=>render();$('logout').onclick=logout;$('global-search').hidden=true;
@@ -88,7 +89,7 @@ $('menu-open').onclick=()=>setMenu(true);$('menu-close').onclick=()=>setMenu(fal
 for(const [id,name,label]of [['menu-open','menu',null],['nav-compact','menu',null],['menu-close','close',null],['refresh','refresh','Atualizar'],['logout','logout','Sair da conta']]){const b=$(id);b.replaceChildren(icon(name));if(label)add(b,'span',label);}
 $('password-toggle').onclick=()=>{const p=$('password'),b=$('password-toggle'),show=p.type==='password';p.type=show?'text':'password';b.textContent=show?'Ocultar':'Mostrar';b.setAttribute('aria-pressed',String(show));b.setAttribute('aria-label',show?'Ocultar senha':'Mostrar senha')};
 
-async function render(){if(!token)return;const ticket=++rev;note('');$('title').textContent=pages[view][0];$('subtitle').textContent=pages[view][1];$('breadcrumb').textContent='EXE AI · GESTÃO PRIVADA';document.querySelectorAll('.nav-button').forEach(b=>{const on=b.dataset.page===view;b.classList.toggle('active',on);if(on)b.setAttribute('aria-current','page');else b.removeAttribute('aria-current')});const temp=el('div');empty(temp,'Carregando informações…');$('content').replaceChildren(temp);const fresh=el('div');try{if(view==='companies')await companiesPage(fresh);else if(view==='plans')await plansPage(fresh);else if(view==='costs')await costsPage(fresh);else if(view==='integrations')await integrationsPage(fresh);else profilePage(fresh);if(ticket===rev)$('content').replaceChildren(fresh)}catch(e){if(ticket===rev){note(error(e));clear($('content'));empty($('content'),'Não foi possível carregar esta página.')}}}
+async function render(){if(!token)return;const ticket=++rev;note('');$('title').textContent=pages[view][0];$('subtitle').textContent=pages[view][1];$('breadcrumb').textContent='EXE AI · GESTÃO PRIVADA';document.querySelectorAll('.nav-button').forEach(b=>{const on=b.dataset.page===view;b.classList.toggle('active',on);if(on)b.setAttribute('aria-current','page');else b.removeAttribute('aria-current')});const temp=el('div');empty(temp,'Carregando informações…');$('content').replaceChildren(temp);const fresh=el('div');try{if(view==='blog')await blogPage(fresh);else if(view==='companies')await companiesPage(fresh);else if(view==='plans')await plansPage(fresh);else if(view==='costs')await costsPage(fresh);else if(view==='integrations')await integrationsPage(fresh);else profilePage(fresh);if(ticket===rev)$('content').replaceChildren(fresh)}catch(e){if(ticket===rev){note(error(e));clear($('content'));empty($('content'),'Não foi possível carregar esta página.')}}}
 function profilePage(p){const b=box(p,'Minha conta','O acesso administrativo é independente dos ambientes das empresas.');btn(b,'Alterar minha senha',()=>location.href='/primeiro-acesso.html','secondary');btn(b,'Sair',logout,'ghost')}
 const planFields='id,slug,name,summary,monthly_price,monthly_replies,features,featured,active,display_order';
 async function plansPage(p){
@@ -232,4 +233,79 @@ async function integrationsPage(p){
   }catch(e){if(run===ticket){clear(area);add(area,'p',error(e),'error');}}
  }
  company.onchange=show;await show();
+}
+
+
+async function blogPage(parent){
+ const endpoint=URL+'/rest/v1/exe_blog_articles';
+ async function articles(query,method='GET',payload){
+  if(!token)throw Error('Sessão encerrada.');
+  const res=await fetch(endpoint+'?'+new URLSearchParams(query),{
+   method,cache:'no-store',signal:AbortSignal.timeout(15000),
+   headers:{apikey:KEY,Authorization:'Bearer '+token,'Content-Type':'application/json',Prefer:'return=representation'},
+   body:payload?JSON.stringify(payload):undefined
+  });
+  if(!res.ok)throw Error(res.status===409?'Endereço já cadastrado. Escolha outro.':'Falha no blog. Verifique sua sessão e os campos.');
+  return res.json();
+ }
+ const editor=box(parent,'Editor de artigos','Separe parágrafos com uma quebra de linha. Use ## antes dos subtítulos. As alterações públicas podem levar alguns minutos.');
+ const library=box(parent,'Publicações','Somente artigos publicados ficam visíveis para visitantes.');
+ let original='',busySaving=false;
+ function editorForm(record={}){
+  if(busySaving)return;
+  if(original&&original!==valuesNow()&&!confirm('Descartar as alterações ainda não salvas?'))return;
+  clear(editor);
+  add(editor,'h2',record.slug?'Editar artigo':'Novo artigo');
+  add(editor,'p','Cada parágrafo ocupa uma linha. Comece subtítulos com ## e um espaço. O site pode levar até seis minutos para atualizar.');
+  const form=add(editor,'form',null,'formgrid');
+  const title=field(form,'Título','text',record.title,true), slug=field(form,'Endereço após /blog/','text',record.slug,true);
+  const summary=field(form,'Resumo para a busca','textarea',record.summary,true);
+  const body=field(form,'Artigo','textarea',record.body,true);body.rows=16;
+  slug.readOnly=!!record.slug;slug.pattern='[a-z0-9]+(-[a-z0-9]+)*';
+  for(const [input,min,max] of [[title,8,110],[summary,40,220],[slug,3,88],[body,200,50000]]){
+   input.minLength=min;input.maxLength=max;input.required=true;
+   add(input.parentElement,'small',min+' a '+max+' caracteres');
+  }
+  title.oninput=()=>{if(!record.slug&&!slug.dataset.changed)slug.value=title.value.normalize('NFD').replace(/[\u0300-\u036f]/g,'').toLowerCase().replace(/[^a-z0-9]+/g,'-').slice(0,88).replace(/^-+|-+$/g,'')};
+  slug.oninput=()=>{slug.dataset.changed='yes'};
+  form.onsubmit=e=>e.preventDefault();
+  const controls=add(form,'div',null,'wide actions'),feedback=add(form,'p',null,'wide');
+  feedback.setAttribute('role','status');
+  const preview=add(editor,'article');preview.hidden=true;
+  btn(controls,'Prévia',()=>{
+   clear(preview);preview.hidden=false;add(preview,'h2',title.value);add(preview,'p',summary.value);
+   for(const line of body.value.split('\n'))add(preview,line.startsWith('## ')?'h3':'p',line.replace(/^## /,''));
+   preview.scrollIntoView({block:'nearest'});
+  },'ghost');
+  async function save(published){
+   if(busySaving||!form.reportValidity())return;
+   const data={title:title.value.trim(),body:body.value.trim(),summary:summary.value.trim(),published};
+   if([data.title,data.body,data.summary,slug.value].some((v,i)=>v.length<[8,200,40,3][i])||slug.value==='index'){feedback.textContent='Revise o tamanho dos campos e o endereço.';return}
+   if((published||record.published)&&!confirm(published?'Publicar estas alterações no site?':'Retirar este artigo do site e salvar como rascunho?'))return;
+   busySaving=true;feedback.textContent='Salvando…';
+   const inputs=[...form.elements];inputs.forEach(i=>i.disabled=true);
+   let saved;
+   try{
+    const result=record.slug?await articles({slug:'eq.'+record.slug,updated_at:'eq.'+record.updated_at},'PATCH',{...data,updated_at:new Date().toISOString()}):await articles({},'POST',{...data,slug:slug.value});
+    saved=result[0];if(!saved)throw Error('O artigo mudou em outra sessão. Copie seu texto antes de atualizar.');
+   }catch(err){feedback.textContent=err.message}
+   finally{busySaving=false;inputs.forEach(i=>i.disabled=false)}
+   if(saved){original='';editorForm(saved);note(published?'Artigo publicado.':'Rascunho salvo.');await listPosts().catch(()=>note('Artigo salvo. Atualize a lista.'))}
+  }
+  btn(controls,record.published?'Retirar do site':'Salvar rascunho',()=>save(false),'secondary');
+  btn(controls,record.published?'Publicar alterações':'Publicar',()=>save(true),'primary');
+  original=valuesNow();
+ }
+ function valuesNow(){return JSON.stringify([...editor.querySelectorAll('input,textarea')].map(el=>el.value))}
+ async function listPosts(){
+  const items=await articles({select:'slug,title,published,updated_at',order:'updated_at.desc'});
+  clear(library);add(library,'h2','Publicações');btn(library,'Novo artigo',()=>{editorForm();editor.scrollIntoView()},'secondary');
+  for(const item of items){
+   const line=add(library,'section',null,'box');add(line,'h3',item.title);
+   add(line,'p',(item.published?'Publicado':'Rascunho')+' · '+dt(item.updated_at));
+   btn(line,'Editar',async()=>{try{const [post]=await articles({slug:'eq.'+item.slug,select:'*'});if(post){editorForm(post);editor.scrollIntoView()}}catch(e){note(e.message)}},'ghost');
+   if(item.published){const a=add(line,'a',' Ver no site ↗');a.href='https://exeai.com.br/blog/'+item.slug+'/';a.target='_blank';a.rel='noopener noreferrer'}
+  }
+ }
+ editorForm();await listPosts();
 }

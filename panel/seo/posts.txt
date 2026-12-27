@@ -1,0 +1,101 @@
+quanto-custa-ia-whatsapp
+Quanto custa uma IA para WhatsApp?
+Compare o volume de respostas com o tamanho da equipe e veja como calcular o custo mensal de uma operação de atendimento antes de contratar.
+Uma loja recebe 600 conversas por mês. Se o assistente responder quatro vezes em cada conversa, serão 2.400 respostas de IA. Esse número é mais útil para escolher a franquia do que o total de contatos da loja.
+
+## Como estimar o volume
+
+Separe os últimos 30 dias e conte as respostas que uma automação conseguiria assumir. Inclua perguntas sobre catálogo, prazo e horário. Desconte as mensagens que exigem negociação ou análise humana. Faça outra conta para a semana de maior movimento.
+
+## Qual plano faz sentido?
+
+Na tabela de referência da EXE AI, o Essencial prevê 1.000 respostas, o Profissional 3.000 e o Empresarial 6.000 por mês. No exemplo de 2.400 respostas, o Profissional deixaria margem de 600. Se o movimento crescer 30%, o volume chegaria a 3.120. Nesse caso, vale comparar o custo do excedente com a diferença de mensalidade.
+
+## O que perguntar ao fornecedor
+
+Peça os valores de implantação, conexão, tarifas do canal e respostas adicionais por escrito. Confira também quantos números e atendentes podem operar juntos. Divida o custo total previsto pelo número de conversas resolvidas para comparar propostas com a mesma base.
+---
+automatizar-atendimento
+Como automatizar o atendimento da empresa pelo WhatsApp
+Aprenda a escolher a primeira tarefa, escrever uma resposta útil e testar a passagem do atendimento para a equipe antes de ampliar a automação.
+Comece pelos pedidos que chegam repetidos e têm uma resposta estável. Em uma oficina, perguntar o modelo e o ano do veículo pode poupar duas mensagens do mecânico em quase todo pedido de orçamento.
+
+## Transforme uma pergunta em fluxo
+
+Escolha uma dúvida frequente. Escreva a informação que precisa vir do cliente, a fonte que contém a resposta e a pessoa que pode resolver uma exceção. Para uma troca de óleo, o assistente pede os dados do veículo e o consultor confere peça, valor e disponibilidade.
+
+## Teste os caminhos difíceis
+
+Faça três simulações. Na primeira, informe todos os dados de uma vez. Na segunda, mande apenas o ano. Na terceira, peça para falar com uma pessoa. A IA deve aproveitar o que já recebeu, pedir somente o que falta e respeitar a transferência.
+
+## Revise a primeira semana
+
+Leia uma amostra de conversas e marque perguntas repetidas, promessas indevidas e encaminhamentos incorretos. Corrija uma regra por vez e repita as três simulações antes de incluir outra tarefa.
+---
+whatsapp-24-horas
+Como atender pelo WhatsApp 24 horas por dia
+Organize o atendimento fora do expediente com respostas sobre serviços, coleta de pedidos e uma fila clara para a abertura do próximo turno.
+Imagine que um cliente escreva às 22h perguntando se a assistência aceita uma impressora para avaliação. A resposta útil informa o próximo horário de recebimento e orienta o que levar. Um prazo de conserto depende da análise técnica.
+
+## Separe informação de compromisso
+
+Mantenha horários, feriados, área atendida e instruções de entrega atualizados. Reserve para a equipe as decisões que dependem de saldo em estoque, agenda ou aprovação de preço.
+
+## Dê ao cliente um próximo passo
+
+Uma mensagem possível seria “Recebemos equipamentos amanhã a partir das 8h. Qual é o modelo e que aviso aparece na tela? Vou deixar as informações com a oficina.” Use apenas horários confirmados pela empresa.
+
+## Faça a passagem de turno
+
+Na abertura, confira primeiro pedidos com prazo e conversas que aguardam uma pessoa. Defina um responsável por fila. Acompanhe o intervalo entre o início do expediente e a primeira resposta humana para descobrir onde há atrasos.
+---
+chatbot-ou-inteligencia-artificial
+Chatbot ou IA conversacional no WhatsApp?
+Veja quando usar um menu de opções, quando aceitar perguntas livres e como combinar os dois formatos com a ajuda de um atendente.
+Um cliente escreve “Paguei ontem, mas a segunda via ainda aparece no sistema”. A frase contém dois assuntos. Um menu pode levar ao financeiro. Uma IA pode identificar que o cliente quer confirmar a baixa e reunir o contexto antes da transferência.
+
+## Quando um menu resolve
+
+Se há poucas opções estáveis, como consultar o horário ou escolher uma unidade, os botões encurtam o caminho. Coloque as opções mais usadas primeiro e deixe visível a saída para uma pessoa.
+
+## Quando a conversa livre ajuda
+
+Pedidos de orçamento variam em quantidade, modelo e prazo. Uma IA pode extrair esses dados da mensagem e perguntar apenas o que falta. Confirmações de pagamento e condições especiais continuam dependendo da fonte autorizada pela empresa.
+
+## Como decidir
+
+Teste dez solicitações reais, removendo os dados pessoais. Compare quantas mensagens o cliente precisa enviar, quantas vezes repete uma informação e quantas solicitações chegam ao setor certo. Escolha o formato que reduz o esforço sem tirar o controle da equipe.
+---
+ia-para-vendas
+Como usar IA para acompanhar vendas pelo WhatsApp
+Veja como sair do primeiro pedido de preço com um orçamento bem definido e uma próxima ação registrada no CRM da equipe.
+Um comprador pede “preço de 20 peças para sexta”. Antes de montar a proposta, o vendedor precisa identificar a referência, o local de entrega e a data desejada. A IA pode organizar a coleta sem obrigar o cliente a repetir a quantidade.
+
+## Faça uma pergunta que destrave o orçamento
+
+Em vez de enviar um formulário longo, peça a informação que mais muda o preço. Para produtos, pode ser a variante. Para serviços, a área ou o tipo de equipamento. Confirme o resumo com o cliente antes de transferir.
+
+## Entregue contexto ao vendedor
+
+Registre a necessidade, as pendências e a próxima ação no CRM. A equipe revisa preço, disponibilidade, frete e validade antes de enviar a proposta. Identifique quem ficou responsável pelo retorno.
+
+## Meça o que aconteceu
+
+Conte quantos pedidos viraram propostas e quantas propostas foram aceitas. Se 30 de 50 pedidos receberam orçamento e seis foram aceitos, a conversão das propostas foi de 20%. Examine separadamente os 20 pedidos sem proposta para entender onde a negociação parou.
+---
+varios-atendentes-whatsapp
+Como organizar vários atendentes em um WhatsApp
+Distribua conversas entre vendas, financeiro e suporte com critérios de transferência, responsabilidade e acompanhamento da fila.
+O sinal de uma fila mal organizada aparece quando dois atendentes respondem juntos ou quando cada um acredita que o outro vai responder. Para evitar isso, defina quem acompanha cada etapa e qual informação precisa seguir com a conversa.
+
+## Defina a porta de entrada
+
+Separe novos pedidos, cobranças e solicitações técnicas. Escreva uma frase curta para cada setor e teste mensagens ambíguas. “Quero cancelar a compra que ainda não chegou” pode exigir que o comercial consulte a entrega antes de transferir para o financeiro.
+
+## Transfira com um resumo
+
+Registre o pedido, o que foi conferido e a próxima decisão. Se uma pessoa assumir a conversa, pause a automação para evitar respostas concorrentes. Ao concluir, deixe o resultado disponível para o próximo contato.
+
+## Revise a fila todos os dias
+
+Antes de encerrar o turno, confira conversas sem responsável, promessas de retorno e solicitações aguardando outro setor. Se o mesmo tipo de mensagem passa por três pessoas, ajuste a regra de entrada e acompanhe o efeito na semana seguinte.

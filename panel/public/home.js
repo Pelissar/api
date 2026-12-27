@@ -20,13 +20,22 @@ function render(plans){
   const benefits=make('ul');for(const benefit of (Array.isArray(x.features)?x.features:[]).slice(0,16)){if(typeof benefit==='string')benefits.append(make('li','',benefit.slice(0,400)))}
   const link=contact('Olá! Tenho interesse no plano '+x.name+' da EXE AI. Quero confirmar condições e receber uma proposta.');if(x.featured===true)link.className='button primary';p.append(benefits,link);nodes.push(p);catalog.push(x);
  }
- if(nodes.length){container.replaceChildren(...nodes);comparePlans(catalog)}else message('Planos sob consulta','Solicite uma proposta personalizada.');
+ if(nodes.length){container.replaceChildren(...nodes);comparePlans(catalog);
+ const notice=document.querySelector('#reference-date');
+ if(notice)notice.textContent='Catálogo comercial atualizado. Confirme implantação, conexão, tarifas e excedentes na proposta.';}else message('Planos sob consulta','Solicite uma proposta personalizada.');
 }
 async function load(){try{const query=new URLSearchParams({select:'name,summary,monthly_price,monthly_replies,features,featured',active:'eq.true',order:'display_order.asc,name.asc',limit:'100'});const res=await fetch(url+'/rest/v1/exe_plans?'+query,{headers:{apikey:key,Accept:'application/json'},cache:'no-store',signal:AbortSignal.timeout(9000),redirect:'error'});if(!res.ok)throw Error('catalog_unavailable');render(await res.json())}catch{message('Consulte os planos com nossa equipe','Não foi possível carregar o catálogo neste momento.')}finally{container.setAttribute('aria-busy','false')}}
 if(container)void load();
 const demoFrame=document.getElementById('product-demo'),tabs=[...document.querySelectorAll('[data-demo-view]')];
 const demoViews=new Set(['dashboard','chat','crm','proposals']);
-if(demoFrame){let active='dashboard';for(const tab of tabs){tab.addEventListener('click',()=>{const view=tab.dataset.demoView;if(!demoViews.has(view)||view===active)return;active=view;for(const x of tabs){const yes=x===tab;x.classList.toggle('active',yes);x.setAttribute('aria-pressed',String(yes))}demoFrame.parentElement.classList.add('switching');demoFrame.src='/demo.html?view='+view;document.querySelector('.stage-open').href=demoFrame.src;})}demoFrame.addEventListener('load',()=>demoFrame.parentElement.classList.remove('switching'));}
+if(demoFrame && demoFrame.dataset.src){
+ const mount=()=>{if(!demoFrame.hasAttribute('src'))demoFrame.src=demoFrame.dataset.src};
+ if('IntersectionObserver' in window){
+  const lazy=new IntersectionObserver(entries=>{if(entries.some(e=>e.isIntersecting)){lazy.disconnect();mount()}},{rootMargin:'240px'});
+  lazy.observe(demoFrame)
+ }else mount();
+}
+if(demoFrame){let active='dashboard';for(const tab of tabs){tab.addEventListener('click',()=>{const view=tab.dataset.demoView;if(!demoViews.has(view)||(view===active&&demoFrame.hasAttribute("src")))return;active=view;for(const x of tabs){const yes=x===tab;x.classList.toggle('active',yes);x.setAttribute('aria-pressed',String(yes))}demoFrame.parentElement.classList.add('switching');demoFrame.src='/demo.html?view='+view;document.querySelector('.stage-open').href=demoFrame.src;})}demoFrame.addEventListener('load',()=>demoFrame.parentElement.classList.remove('switching'));}
 const menu=document.getElementById('menu-toggle'),nav=document.getElementById('primary-nav');
 function closeMenu(){nav?.classList.remove('open');menu?.setAttribute('aria-expanded','false')}
 menu?.addEventListener('click',()=>{const open=nav.classList.toggle('open');menu.setAttribute('aria-expanded',String(open))});nav?.addEventListener('click',e=>{if(e.target.closest('a'))closeMenu()});document.addEventListener('keydown',e=>{if(e.key==='Escape'&&nav?.classList.contains('open')){closeMenu();menu.focus()}});
@@ -69,6 +78,7 @@ function comparePlans(plans){
  document.getElementById('matrix').replaceChildren(table);
  document.getElementById('compare').hidden=false;
 }
+if(document.getElementById("industry")){
 const industry=document.getElementById('industry');
 function example(){
  Array.from(document.getElementById('examples').children).forEach((article,i)=>article.hidden=i!==industry.selectedIndex)
@@ -102,6 +112,7 @@ if('IntersectionObserver' in window){
  document.querySelectorAll('.actions,#produto,#contato,.footer').forEach(el=>observer.observe(el))
 }
 
+}
 // First-party event hook only. No personal fields, chat content or network calls.
 function conversion(action){
  window.dispatchEvent(new CustomEvent('exe:conversion',{detail:{action}}));
