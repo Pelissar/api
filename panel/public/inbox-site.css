@@ -1,0 +1,12 @@
+.site-inbox{display:grid;grid-template-columns:minmax(225px,32%) minmax(0,1fr);gap:14px;margin-block:16px}
+.site-inbox .box{margin:0;min-width:0}
+.site-tickets,.site-history{overflow:auto;max-height:55dvh;display:flex;flex-direction:column;gap:10px;margin-block:14px}
+.site-tickets button{display:grid;gap:5px;text-align:left;flex-shrink:0;height:auto;padding:12px;white-space:normal;overflow-wrap:anywhere;width:100%}
+.site-history{background:var(--bg);border-radius:14px;padding:12px}
+.site-row{padding:12px 15px;align-self:flex-start;max-width:90%;background:var(--panel);border-radius:12px;border:1px solid var(--line)}
+.site-row:not(.cliente){align-self:flex-end;border-color:var(--accent)}
+.site-row p{white-space:pre-wrap;overflow-wrap:anywhere;margin:6px 0 0}
+.site-actions{display:flex;flex-wrap:wrap;gap:8px;margin:12px 0}
+.site-compose textarea,.box>label.wide textarea{min-height:92px;width:100%;margin-block:8px}
+.site-compose[hidden]{display:none!important}
+@media(max-width:860px){.site-inbox{grid-template-columns:minmax(0,1fr)}.site-tickets{max-height:26dvh}}

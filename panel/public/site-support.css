@@ -1,0 +1,35 @@
+.exe-help{position:fixed;right:clamp(12px,2vw,28px);bottom:max(16px,env(safe-area-inset-bottom));z-index:60;font:15px/1.42 Inter,"Segoe UI",system-ui,sans-serif;color:#112b3e}
+.exe-help [hidden],body.help-visible .mobile-demo.button:not([hidden]){display:none!important}
+.exe-help button,.exe-help a{font:inherit;cursor:pointer}
+.exe-help button{border:0;background:none;color:inherit;padding:0}
+.exe-help button:disabled{opacity:.62;cursor:wait}
+.exe-help .help-open{display:flex;gap:10px;align-items:center;border-radius:32px;background:#083346;color:white;box-shadow:0 7px 27px #03182e3d;border:1px solid #57e1db88;font-weight:650;height:54px;padding:0 19px}
+.help-symbol{position:relative;display:grid;place-items:center;letter-spacing:1px;background:#72eee2;color:#073143;font-size:13px;width:27px;height:21px;border-radius:8px 8px 8px 2px}
+.help-symbol:after{content:'';position:absolute;bottom:-4px;left:1px;border-top:6px solid #72eee2;border-right:7px solid transparent}
+.help-box{display:flex;flex-direction:column;background:white;border-radius:21px;box-shadow:0 16px 65px #05172f40;border:1px solid #b4ccd8;width:min(390px,calc(100vw - 32px));height:min(610px,85dvh);overflow:hidden}
+.help-box header{background:linear-gradient(109deg,#0b1d33,#105268);color:#fff;padding:14px 16px;display:flex;align-items:center;gap:12px}
+.help-box header small{display:block;color:#a1f5ee;font-size:13px}
+.help-box header button{margin-left:auto;font-size:26px;width:42px;height:42px}
+.help-log{flex:1;overflow-y:auto;overscroll-behavior:contain;background:#f2f7fa;padding:16px;min-height:80px}
+.help-msg{padding:12px 14px;border-radius:4px 15px 15px;background:white;max-width:94%;margin-bottom:11px;box-shadow:0 1px 4px #08253613;overflow-wrap:anywhere;white-space:pre-wrap}
+.help-msg strong{display:block;color:#07636f;font-size:12px;margin-bottom:5px}
+.help-msg.cliente{background:#c7f4ef;border-radius:15px 4px 15px 15px;margin-left:auto}
+.help-msg a,.help-privacy a{text-decoration:underline}
+.help-quick,.help-actions,.help-box form{display:flex;gap:7px;flex-wrap:wrap;padding:10px 14px}
+.help-quick button,.help-actions :is(button,a){padding:8px 11px;border-radius:11px;font-size:13px;color:#0b5263;font-weight:600;background:#eff6fa}
+.help-quick button:hover,.help-actions button:hover{background:#d3f2f3}
+.help-actions{justify-content:space-between;padding-block:7px}
+.help-actions a{color:#075e40;background:#dbf9e7}
+.help-info{padding-inline:16px;color:#265069;font-size:13px}
+.help-box form{flex-wrap:nowrap;padding-block:6px}
+.help-box input{border:1px solid #a5becb;border-radius:10px;min-width:0;flex:1;padding:11px;font:16px system-ui;background:white;color:#162c42}
+.help-box form button{background:#09596a;color:#fff;padding:10px 15px;font-weight:650;border-radius:10px}
+.help-privacy{color:#496276;font-size:12px;padding:4px 16px 14px}
+@media(max-width:700px){
+.exe-help .help-open{height:50px;width:50px;justify-content:center;padding:0}
+.help-label{display:none}
+.help-box{width:calc(100vw - 24px);height:min(660px,calc(100dvh - 40px));max-height:calc(100dvh - 30px - env(safe-area-inset-bottom))}
+.exe-help{right:12px}
+.mobile-demo.button:not([hidden]){max-width:calc(100vw - 150px);font-size:13px;padding:9px}
+}
+@media(max-height:540px){.help-quick{display:none}.help-box{overflow:auto}.help-box header{padding:4px 12px}.help-log{min-height:100px}.help-privacy{font-size:11px}}

@@ -2,6 +2,7 @@
 const URL="https://zbqyqdabnsgptgnffoum.supabase.co",KEY="sb_publishable_evCHEPWx7BJe5v4wY2dc7w_Q2iUOkKY";
 const $=id=>document.getElementById(id);
 const paths={
+ support:['M3 4h18v13H9l-6 4zM7 9h10M7 13h6'],
  blog:['M5 3h14v18H5zM8 8h8m-8 4h8m-8 4h5'],
  operations:['M3 21h18M4 21V7h8v14M12 21V3h8v18'],
  plans:['M3 6h18v12H3zM3 10h18M6 15h4'],
@@ -35,7 +36,7 @@ function icon(name){const s=document.createElementNS('http://www.w3.org/2000/svg
 
 
 let token='',refreshToken='',sessionTimer=null,view='companies',rev=0,selectedCompany=null,selectedIntegrationCompany=null;
-const pages={blog:['Blog da EXE AI','Crie, revise e publique artigos sem gerar um novo deploy.'],companies:['Empresas cadastradas','Cadastro, contratos e responsáveis das empresas.'],plans:['Planos comerciais','Gerencie os planos publicados.'],costs:['Custos e precificação','Parâmetros internos e simulação de margem.'],integrations:['Integrações das empresas','Gerencie conexões técnicas e canais de WhatsApp.'],profile:['Minha conta','Segurança do seu acesso administrativo.']};
+const pages={support:['Suporte do site','Conversas públicas da EXE AI, separadas das empresas atendidas.'],blog:['Blog da EXE AI','Crie, revise e publique artigos sem gerar um novo deploy.'],companies:['Empresas cadastradas','Cadastro, contratos e responsáveis das empresas.'],plans:['Planos comerciais','Gerencie os planos publicados.'],costs:['Custos e precificação','Parâmetros internos e simulação de margem.'],integrations:['Integrações das empresas','Gerencie conexões técnicas e canais de WhatsApp.'],profile:['Minha conta','Segurança do seu acesso administrativo.']};
 const el=(tag,text,cls)=>{const e=document.createElement(tag);if(text!==null&&text!==undefined)e.textContent=String(text);if(cls)e.className=cls;return e};
 const add=(p,tag,text,cls)=>{const e=el(tag,text,cls);p.append(e);return e};
 const clear=p=>p.replaceChildren();
@@ -78,7 +79,7 @@ $('login-form').onsubmit=async e=>{e.preventDefault();const b=e.submitter;b.disa
  const d=await r.json();if(!d.access_token)throw Error('Sessão inválida.');token=d.access_token;refreshToken=d.refresh_token||'';$('password').value='';const access=await managementApi('access');if(access?.owner!==true){logout();throw Error('Conta não autorizada.')}
  scheduleRefresh(d.expires_in);$('login').hidden=true;$('shell').hidden=false;$('top-account-name').textContent=d.user?.email||'Administrador';const p=$('profile');clear(p);add(p,'div','E','avatar');const q=add(p,'div');add(q,'strong','Gestão EXE AI');add(q,'small','Acesso administrativo');buildNav();go('companies');
 }catch(err){if(token)logout();$('login-error').textContent=error(err)}finally{b.disabled=false}};
-function buildNav(){const n=$('nav');clear(n);for(const [label,items]of [['CENTRAL DE OPERAÇÕES',['companies']],['GESTÃO COMERCIAL',['plans','costs','blog']],['INFRAESTRUTURA',['integrations']],['CONTA',['profile']]]){add(n,'div',label,'nav-group');for(const key of items){const b=btn(n,'',()=>go(key),'nav-button');b.dataset.page=key;b.append(icon(key));add(b,'span',pages[key][0])}}}
+function buildNav(){const n=$('nav');clear(n);for(const [label,items]of [['CENTRAL DE OPERAÇÕES',['companies','support']],['GESTÃO COMERCIAL',['plans','costs','blog']],['INFRAESTRUTURA',['integrations']],['CONTA',['profile']]]){add(n,'div',label,'nav-group');for(const key of items){const b=btn(n,'',()=>go(key),'nav-button');b.dataset.page=key;b.append(icon(key));add(b,'span',pages[key][0])}}}
 function setMenu(open){$('sidebar').classList.toggle('open',open);$('menu-overlay').hidden=!open;$('menu-open').setAttribute('aria-expanded',String(open));}
 function go(v){if(!Object.hasOwn(pages,v)||!token)return;view=v;setMenu(false);render()}
 $('refresh').onclick=()=>render();$('logout').onclick=logout;$('global-search').hidden=true;
@@ -89,7 +90,7 @@ $('menu-open').onclick=()=>setMenu(true);$('menu-close').onclick=()=>setMenu(fal
 for(const [id,name,label]of [['menu-open','menu',null],['nav-compact','menu',null],['menu-close','close',null],['refresh','refresh','Atualizar'],['logout','logout','Sair da conta']]){const b=$(id);b.replaceChildren(icon(name));if(label)add(b,'span',label);}
 $('password-toggle').onclick=()=>{const p=$('password'),b=$('password-toggle'),show=p.type==='password';p.type=show?'text':'password';b.textContent=show?'Ocultar':'Mostrar';b.setAttribute('aria-pressed',String(show));b.setAttribute('aria-label',show?'Ocultar senha':'Mostrar senha')};
 
-async function render(){if(!token)return;const ticket=++rev;note('');$('title').textContent=pages[view][0];$('subtitle').textContent=pages[view][1];$('breadcrumb').textContent='EXE AI · GESTÃO PRIVADA';document.querySelectorAll('.nav-button').forEach(b=>{const on=b.dataset.page===view;b.classList.toggle('active',on);if(on)b.setAttribute('aria-current','page');else b.removeAttribute('aria-current')});const temp=el('div');empty(temp,'Carregando informações…');$('content').replaceChildren(temp);const fresh=el('div');try{if(view==='blog')await blogPage(fresh);else if(view==='companies')await companiesPage(fresh);else if(view==='plans')await plansPage(fresh);else if(view==='costs')await costsPage(fresh);else if(view==='integrations')await integrationsPage(fresh);else profilePage(fresh);if(ticket===rev)$('content').replaceChildren(fresh)}catch(e){if(ticket===rev){note(error(e));clear($('content'));empty($('content'),'Não foi possível carregar esta página.')}}}
+async function render(){if(!token)return;const ticket=++rev;note('');$('title').textContent=pages[view][0];$('subtitle').textContent=pages[view][1];$('breadcrumb').textContent='EXE AI · GESTÃO PRIVADA';document.querySelectorAll('.nav-button').forEach(b=>{const on=b.dataset.page===view;b.classList.toggle('active',on);if(on)b.setAttribute('aria-current','page');else b.removeAttribute('aria-current')});const temp=el('div');empty(temp,'Carregando informações…');$('content').replaceChildren(temp);const fresh=el('div');try{if(view==='support')await supportPage(fresh,ticket);else if(view==='blog')await blogPage(fresh);else if(view==='companies')await companiesPage(fresh);else if(view==='plans')await plansPage(fresh);else if(view==='costs')await costsPage(fresh);else if(view==='integrations')await integrationsPage(fresh);else profilePage(fresh);if(ticket===rev)$('content').replaceChildren(fresh)}catch(e){if(ticket===rev){note(error(e));clear($('content'));empty($('content'),'Não foi possível carregar esta página.')}}}
 function profilePage(p){const b=box(p,'Minha conta','O acesso administrativo é independente dos ambientes das empresas.');btn(b,'Alterar minha senha',()=>location.href='/primeiro-acesso.html','secondary');btn(b,'Sair',logout,'ghost')}
 const planFields='id,slug,name,summary,monthly_price,monthly_replies,features,featured,active,display_order';
 async function plansPage(p){
@@ -308,4 +309,88 @@ async function blogPage(parent){
   }
  }
  editorForm();await listPosts();
+}
+
+async function supportPage(parent,ticket){
+ const current=()=>Boolean(token)&&view==='support'&&rev===ticket;
+ let cursor='',active='',selectedVersion=-1,rows=[],working=false,polling=false;
+ const identity=add(parent,'details',null,'box');
+ add(identity,'summary','Apresentação da empresa e do criador');
+ const card=field(identity,'Resposta sobre o criador e a propriedade (até 340 caracteres)','textarea','',true);
+ card.maxLength=340;card.placeholder='Lucas Pelissar, desenvolvedor da EXE AI pela Pelissar Software.';
+ const save=btn(identity,'Salvar apresentação',async()=>{
+  save.disabled=true;
+  try{await call('identity',{text:card.value});note('Apresentação atualizada.')}catch(e){note(e.message)}finally{save.disabled=false}
+ },'secondary');
+ const area=add(parent,'div',null,'site-inbox');
+ const left=add(area,'div',null,'box'),right=add(area,'div',null,'box');
+ const total=add(left,'h2','Conversas'),list=add(left,'div',null,'site-tickets');
+ const title=add(right,'h2','Escolha uma conversa');
+ const history=add(right,'div',null,'site-history');
+ const commands=add(right,'div',null,'site-actions');
+ const compose=add(right,'form',null,'site-compose');
+ const message=field(compose,'Mensagem da equipe','textarea','',true);
+ message.maxLength=1500;message.required=true;
+ const send=add(compose,'button','Enviar resposta','primary');send.type='submit';
+ compose.hidden=true;
+ const labels={ia:'IA ativa',fila:'Aguardando equipe',equipe:'Com a equipe',encerrado:'Encerrado'};
+ async function call(op,data={}){
+  if(!current())throw Error('Atendimento encerrado.');
+  const r=await fetch('/.netlify/functions/site-support',{method:'POST',headers:{'Content-Type':'application/json',Authorization:'Bearer '+token},body:JSON.stringify({op,...data}),cache:'no-store',signal:AbortSignal.timeout(16000)});
+  if(!r.ok)throw Error(r.status===409?'Esta conversa mudou. Confira o histórico antes de responder.':r.status===403?'Acesso exclusivo da gestão. Verifique sua sessão.':'Não foi possível atualizar o suporte. Tente novamente.');
+  return r.json()
+ }
+ function show(data){
+  if(data.id!==active||data.version<selectedVersion||!current())return;
+  selectedVersion=data.version;title.textContent=labels[data.state]+' · '+data.id.slice(0,7);
+  clear(history);clear(commands);
+  for(const m of data.messages){
+   const line=add(history,'div',null,'site-row '+m.role);
+   add(line,'small',({cliente:'Visitante',ia:'IA',equipe:'Equipe'})[m.role]+' · '+new Date(m.at).toLocaleString('pt-BR'));
+   add(line,'p',m.text)
+  }
+  history.scrollTop=history.scrollHeight;compose.hidden=data.state==='encerrado';
+  if(!compose.hidden){
+   if(data.state!=='equipe')btn(commands,'Assumir conversa',()=>action('claim'),'secondary');
+   if(data.state!=='ia')btn(commands,'Retomar IA',()=>action('resume'),'secondary');
+   btn(commands,'Encerrar',()=>{if(confirm('Encerrar esta conversa?'))action('close')},'ghost')
+  }
+ }
+ async function choose(id){
+  if(working||id===active)return;
+  if(message.value&&!confirm('Descartar a resposta ainda não enviada?'))return;
+  message.value='';active=id;selectedVersion=-1;compose.hidden=true;clear(history);clear(commands);title.textContent='Carregando…';draw();
+  try{show(await call('view',{id}))}catch(e){if(id===active){active='';note(e.message)}}
+ }
+ function draw(){
+  total.textContent='Conversas · '+rows.length;clear(list);
+  if(!rows.length)add(list,'p','Nenhuma mensagem do site até o momento.');
+  for(const row of rows){
+   const b=btn(list,'',()=>choose(row.id),row.id===active?'secondary':'ghost');
+   add(b,'strong',labels[row.state]+(row.last==='cliente'?' · Nova mensagem':''));
+   add(b,'span',row.subject);add(b,'small',new Date(row.updated).toLocaleString('pt-BR'))
+  }
+ }
+ async function refresh(first=false){
+  if(!current()||polling||working)return;
+  polling=true;
+  try{
+   const data=await call('list',{cursor});if(!current()||data.unchanged)return;cursor=data.cursor||'';
+   if(first)card.value=data.creator||'';
+   rows=data.tickets;draw();
+   const chosen=rows.find(r=>r.id===active);
+   if(chosen&&chosen.version>selectedVersion&&!working)show(await call('view',{id:active}));
+  }catch(e){if(current())note(e.message)}finally{polling=false}
+ }
+ async function action(op){
+  if(working||!active)return;
+  working=true;send.disabled=message.disabled=true;
+  try{const data=await call(op,{id:active,text:op==='reply'?message.value.trim():'',version:selectedVersion});show(data);if(op==='reply')message.value='';note('')}
+  catch(e){if(current())note(e.message)}
+  finally{working=false;send.disabled=message.disabled=false;await refresh()}
+ }
+ compose.onsubmit=e=>{e.preventDefault();if(message.value.trim())action('reply')};
+ await refresh(true);
+ async function next(){if(!current())return;if(!document.hidden)await refresh();if(current())setTimeout(next,15000)}
+ if(current())setTimeout(next,15000);
 }

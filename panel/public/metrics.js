@@ -18,8 +18,8 @@
   if(started&&preference==='allow')gtag('event',name,{send_to:id,transport_type:'beacon'});
  }
  const panel=document.createElement('section');panel.className='prefs';panel.setAttribute('aria-label','Métricas opcionais');
- const info=document.createElement('p');info.textContent='Aceitar a ';
- const more=document.createElement('a');more.href='/#dados';more.textContent='política de privacidade';info.append(more,' do site?');panel.append(info);
+ const info=document.createElement('p');info.textContent='Podemos usar o Google Analytics para medir visitas e cliques no site? A escolha é opcional. ';
+ const more=document.createElement('a');more.href='/#dados';more.textContent='Privacidade';info.append(more);panel.append(info);
  function button(parent,label,fn){const b=document.createElement('button');b.type='button';b.textContent=label;b.onclick=fn;parent.append(b);return b}
  function choose(value){
   preference=value;panel.hidden=true;
@@ -47,5 +47,6 @@
   if(link?.hash==='#planos'||link?.pathname==='/planos/')track('view_plans');
   if(e.target.closest('[data-demo-view]'))track('demo_tab');
  },true);
+ document.querySelector('#custom-plan')?.addEventListener('submit',()=>track('custom_plan'),true);
  document.querySelector('#contact-form')?.addEventListener('submit',()=>track('request_demo'),true);
 })();

@@ -50,14 +50,14 @@ lead?.addEventListener('submit',e=>{e.preventDefault();const segment=document.ge
 function comparePlans(plans){
  if(plans.length<2)return;
  const table=make('table'), head=make('tr');
- for(const label of ['Plano',...plans.map(p=>p.name)]){
+ for(const label of ['Plano',...plans.map(p=>p.name),'Personalizado']){
   const th=make('th','',label);th.scope='col';head.append(th)
  }
  table.append(head);
  function row(label,values){
   const tr=make('tr'),th=make('th','',label);th.scope='row';tr.append(th);
   for(const value of values)tr.append(make('td','',value));
-  table.append(tr)
+  tr.append(make('td','',label==='Mensalidade'?'Sob consulta':'A definir na proposta'));table.append(tr)
  }
  row('Mensalidade',plans.map(p=>format.format(Number(p.monthly_price))));
  row('Respostas de IA por mês',plans.map(p=>count.format(p.monthly_replies)));
@@ -133,3 +133,13 @@ if(demoFrame){
  if('ResizeObserver' in window)new ResizeObserver(fitPreview).observe(demoFrame);
  fitPreview();
 }
+
+document.getElementById('custom-plan')?.addEventListener('submit',event=>{
+ event.preventDefault();
+ const values=new FormData(event.currentTarget);
+ const lines=['Olá! Gostaria de uma proposta para o plano personalizado da EXE AI.'];
+ for(const [field,label] of [['area','Segmento'],['people','Atendentes'],['volume','Respostas de IA por mês'],['goal','Necessidades']]){
+  const value=String(values.get(field)||'').trim();if(value)lines.push(label+': '+value)
+ }
+ conversion('custom_plan');window.location.assign(contactUrl(lines.join('\n')));
+});

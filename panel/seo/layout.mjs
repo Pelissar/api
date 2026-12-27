@@ -23,7 +23,7 @@ export function meta(path,title,description,post){
  <meta property="og:title" content="${t}"><meta property="og:description" content="${d}"><meta property="og:url" content="${esc(url)}">
  <meta property="og:image" content="${image}"><meta property="og:image:width" content="1200"><meta property="og:image:height" content="630"><meta property="og:image:alt" content="EXE AI • Atendimento com IA no WhatsApp">
  <meta name="twitter:card" content="summary_large_image"><meta name="twitter:image" content="${image}"><meta name="twitter:title" content="${t}"><meta name="twitter:description" content="${d}">
- <link rel="stylesheet" href="/market.css"><script defer src="/metrics.js"></script>
+ <link rel="stylesheet" href="/market.css"><link rel="stylesheet" href="/site-support.css"><script defer src="/site-support.js"></script><script defer src="/metrics.js"></script>
  ${json({'@context':'https://schema.org','@graph':graph})}`;
 }
 export function page(path,title,desc,content,post){

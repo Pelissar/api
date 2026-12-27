@@ -34,3 +34,15 @@
 .choice{background:none;border:0;color:inherit;text-decoration:underline;padding:0;min-height:32px;font-size:14px}
 .market .footer{color:#d1e2f0}
 @media(max-width:680px){.marketNav .wrap,.marketNav nav{gap:14px}.marketNav nav{font-size:14px}.intro{padding:30px 0 38px}.reading{padding-block:34px 50px}.reading .messages{padding:12px}.sales .button{width:100%}.prefs{gap:10px}.prefs button{font-size:13px}}
+.tailored{background:linear-gradient(115deg,#0b1e33,#104252);color:#fff;display:grid;grid-template-columns:1.3fr 1fr;gap:30px;align-items:center;margin:22px 0;border-radius:18px;padding:clamp(21px,3vw,38px)}
+.tailored h3{font-size:clamp(25px,3vw,35px);line-height:1.2;margin:10px 0}
+.tailored p,.reading .tailored p{margin:0;color:#d4e5ec;font-size:16px}
+.tailored details{min-width:0;border:0;padding:0}
+.tailored summary{cursor:pointer;list-style:none;color:#062337;background:#76eeec;padding:14px 17px;border-radius:10px;font-weight:700;font-size:15px}
+.tailored summary::after{content:'+';float:right}
+.tailored details[open] summary::after{content:'−'}
+.tailored form,.tailored label{display:grid;gap:7px;font-size:14px;min-width:0}
+.tailored form{gap:12px;margin-top:16px}
+.tailored input,.tailored select,.tailored textarea{color:#122b40;background:white;width:100%;min-width:0;font:inherit;font-size:16px;border:0;border-radius:8px;padding:11px;resize:vertical}
+.tailored small{color:#d5e4ed;font-size:13px}
+@media(max-width:780px){.tailored{grid-template-columns:minmax(0,1fr);gap:18px}}
