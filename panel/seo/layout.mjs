@@ -37,6 +37,6 @@ export function page(path,title,desc,content,post){
  <main id="principal"><div class="intro"><div class="wrap"><nav aria-label="Caminho"><a href="/">Início</a> / ${post?'<a href="/blog/">Blog</a> / ':''}${esc(title)}</nav>
  <h1>${esc(title)}</h1><p>${esc(desc)}</p></div></div>
  <div class="wrap reading">${content}</div></main>
- <footer class="footer"><div class="wrap footer-inner"><a href="/">EXE AI · Pelissar Software</a><div><a href="/#dados">Privacidade</a><a href="/blog/">Blog</a><a href="/#contato">Fale conosco</a></div></div></footer></body></html>`;
+ <footer class="footer"><div class="wrap footer-inner"><a href="/">EXE AI · Pelissar Software</a><div><a href="/status/">Status e avisos</a><a href="/#dados">Privacidade</a><a href="/blog/">Blog</a><a href="/#contato">Fale conosco</a></div></div></footer></body></html>`;
 }
 export const actions=topic=>`<div class="sales"><a href="/#produto" class="button primary">Ver demonstração ↓</a><a class="button dark-button" rel="noopener noreferrer" href="https://wa.me/5518920087819?text=${encodeURIComponent('Olá! Quero conhecer a EXE AI. Meu interesse é '+topic+'.')}">Falar pelo WhatsApp ↗</a></div>`;

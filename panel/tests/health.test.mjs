@@ -54,3 +54,8 @@ test('Falhas independentes e erros sem detalhes internos',async()=>{
  },{OPENAI_API_KEY:'private'});
  assert.deepEqual({...out,at:0},{data:'ok',ai:'unknown',meta:'unknown',at:0})
 });
+import {readFileSync} from 'node:fs';
+test('A geração da página inicial mantém os atalhos da central',()=>{
+ const home=readFileSync('public/index.html','utf8');
+ for(const path of ['/status/','/status/#avisos','/status/#novidades'])assert.ok(home.includes('href="'+path+'"'))
+});
