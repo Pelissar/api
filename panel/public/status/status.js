@@ -1,7 +1,7 @@
 (()=>{
 const $=id=>document.getElementById(id);
 const add=(p,tag,text,cls='')=>{const e=document.createElement(tag);e.className=cls;e.textContent=text;p.append(e);return e};
-const services={site:['Site da EXE AI','Carregamento da página inicial'],panel:['Painel do cliente','Acesso à tela de login'],ai:['Inteligência artificial','Acesso ao modelo pela API'],meta:['WhatsApp Business · Meta','Incidentes informados pela Meta'],data:['Dados da plataforma','Leitura do catálogo de planos']};
+const services={site:['Site da EXE AI','Página inicial neste navegador'],panel:['Painel do cliente','Tela de login neste navegador'],ai:['Inteligência artificial','Acesso ao modelo pela API'],meta:['WhatsApp Business · Meta','Incidentes informados pela Meta'],data:['Dados da plataforma','Leitura do catálogo de planos']};
 const labels={ok:'Disponível',clear:'Sem alerta no feed',unknown:'Sem confirmação',warn:'Atenção',down:'Indisponível',maintenance:'Em manutenção',resolved:'Resolvido',info:'Aviso'};
 const when=t=>new Date(t).toLocaleString('pt-BR',{timeZone:'America/Sao_Paulo',dateStyle:'short',timeStyle:'short'})+' (Brasília)';
 const rank=['ok','clear','unknown','maintenance','warn','down'];
@@ -30,12 +30,24 @@ function draw({checks,items}){
   if(!list.children.length)add(list,'p',checks?'Nenhuma publicação nesta seção.':'Publicações indisponíveis no momento.','empty')
  }
 }
+async function page(path,selector){
+ try{
+  const r=await fetch(path,{credentials:'omit',cache:'no-cache',signal:AbortSignal.timeout(6500)});
+  if(r.status>=500||r.status===429)return 'warn';
+  if(!r.ok)return 'unknown';
+  const html=await r.text();
+  return html.includes(selector)?'ok':'unknown'
+ }catch{return 'unknown'}
+}
 async function refresh(){
  const b=$('refresh');b.disabled=true;b.textContent='Consultando…';
  try{
-  const r=await fetch('/.netlify/functions/health',{cache:'no-store',signal:AbortSignal.timeout(12000)});
+  const [r,site,panel]=await Promise.all([
+   fetch('/.netlify/functions/health',{cache:'no-store',signal:AbortSignal.timeout(15000)}),
+   page('/','primary-nav'),page('/painel','login-form')
+  ]);
   if(!r.ok)throw Error();
-  draw(await r.json())
+  const data=await r.json();Object.assign(data.checks,{site,panel});draw(data)
  }catch{draw({items:[]})}
  finally{b.disabled=false;b.textContent='↻ Atualizar'}
 }

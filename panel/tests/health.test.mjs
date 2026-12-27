@@ -38,6 +38,8 @@ test('Somente a gestão publica, rascunhos ficam privados e edições concorrent
 });
 test('Meta exige um feed válido e diferencia incidentes de resoluções',()=>{
  const feed=state=>'<rss><item><title><![CDATA[['+state+']: Cloud API]]></title></item></rss>';
+ assert.equal(metaState('<rss version="2.0"><channel><title>WhatsApp Business Platform Status</title></channel></rss>'),'clear');
+ assert.equal(metaState('<rss><channel></channel></rss>'),'unknown');
  assert.equal(metaState(feed('Investigating')),'warn');
  assert.equal(metaState(feed('Resolved')),'clear');
  assert.equal(metaState('<html>Denied</html>'),'unknown');
@@ -50,5 +52,5 @@ test('Falhas independentes e erros sem detalhes internos',async()=>{
   if(url.includes('painel'))return new Response('unavailable',{status:503});
   return url.includes('supabase')?Response.json([]):new Response('EXE AI')
  },{OPENAI_API_KEY:'private'});
- assert.deepEqual({...out,at:0},{site:'ok',panel:'warn',data:'ok',ai:'unknown',meta:'unknown',at:0})
+ assert.deepEqual({...out,at:0},{data:'ok',ai:'unknown',meta:'unknown',at:0})
 });

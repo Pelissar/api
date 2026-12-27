@@ -7,7 +7,8 @@ const seed=[
 ];
 export function metaState(xml){
  const titles=[...xml.matchAll(/<item\b[^>]*>[\s\S]*?<title>([\s\S]*?)<\/title>/gi)].map(m=>m[1].replace(/<!\[CDATA\[|\]\]>/g,'').trim());
- if(!/<rss\b/i.test(xml)||!titles.length||titles.length!==(xml.match(/<item\b/gi)||[]).length)return 'unknown';
+ if(!/<rss\b/i.test(xml)||!/<\/rss>/i.test(xml)||titles.length!==(xml.match(/<item\b/gi)||[]).length)return 'unknown';
+ if(!titles.length)return /<channel>[\s\S]*?<title>WhatsApp Business (?:Platform|API) Status<\/title>[\s\S]*?<\/channel>/i.test(xml)?'clear':'unknown';
  if(titles.some(t=>/^\[(investigating|identified|monitoring|ongoing|disruption|active|unresolved|update)/i.test(t)))return 'warn';
  return titles.every(t=>/^\[resolved\]/i.test(t))?'clear':'unknown'
 }
@@ -20,15 +21,15 @@ export async function measure(get=fetch,env=process.env){
    return await parse(r)
   }catch{return 'unknown'}
  };
- const page=(path,mark)=>probe('https://exeai.com.br/'+path,{},async r=>(await r.text()).includes(mark)?'ok':'unknown');
+ const feed=async path=>probe('https://metastatus.com/outage-events-feed-'+path+'.rss',{Accept:'application/rss+xml, application/xml, text/xml'},async r=>metaState(await r.text()));
+ const whatsapp=async()=>{const first=await feed('whatsapp-business-api');return first==='unknown'?feed('waba'):first};
  const model=env.OPENAI_MODEL||'gpt-4o-mini';
- const [site,panel,data,ai,meta]=await Promise.all([
-  page('','EXE AI'),page('painel.html','id="login-form"'),
+ const [data,ai,meta]=await Promise.all([
   probe(db+'/rest/v1/exe_plans?select=name&active=eq.true&limit=1',{apikey},async r=>Array.isArray(await r.json())?'ok':'unknown'),
   env.OPENAI_API_KEY?probe('https://api.openai.com/v1/models/'+encodeURIComponent(model),{Authorization:'Bearer '+env.OPENAI_API_KEY},async r=>(await r.json()).id?'ok':'unknown'):'unknown',
-  probe('https://metastatus.com/outage-events-feed-whatsapp-business-api.rss',{},async r=>metaState(await r.text()))
+  whatsapp()
  ]);
- return {site,panel,data,ai,meta,at:Date.now()}
+ return {data,ai,meta,at:Date.now()}
 }
 export async function serve(req,store,auth=allowed,check=measure){
  const admin=req.method==='POST';
@@ -38,10 +39,10 @@ export async function serve(req,store,auth=allowed,check=measure){
  const old=await store.getWithMetadata('news',{type:'json'});
  let items=old?.data.items??seed,version=old?.data.version??0;
  if(!admin){
-  let checks=await store.get('checks',{type:'json'});
+  let checks=await store.get('checks-v2',{type:'json'});
   if(!checks||Date.now()-checks.at>=300000){
    checks=await check();
-   await store.setJSON('checks',checks)
+   await store.setJSON('checks-v2',checks)
   }
   return send(200,{checks,items:items.filter(i=>i.published)})
  }
