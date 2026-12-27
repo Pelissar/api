@@ -106,3 +106,17 @@
  .plan{padding:18px}
  .price{font-size:28px}
 }
+
+.tier-guide{margin:24px 0;padding:clamp(16px,3vw,28px);background:#f0f8fa;border:1px solid #cce2e9;border-radius:20px;color:#10243a;text-align:left}
+.tier-guide h3{margin:0;font-size:21px;line-height:1.25;letter-spacing:-.5px}
+.tier-guide p{margin:7px 0 18px;color:#465f73;font-size:14px}
+.tier-fields{display:grid;grid-template-columns:1fr 1.3fr 2fr auto;align-items:end;gap:12px}
+.tier-fields label{font-size:13px;font-weight:650;min-width:0}
+.tier-fields :is(input,select){width:100%;min-width:0;display:block;margin-top:5px;border:1px solid #b4cbd7;border-radius:10px;background:white;color:#10243a;font:400 16px system-ui;padding:0 11px;height:48px;text-overflow:ellipsis}
+.tier-fields button{height:48px;border:0}
+.tier-result:not(:empty){border-top:1px solid #cce2e9;margin-top:18px;padding-top:16px;display:flex;align-items:center;flex-wrap:wrap;gap:8px 16px;font-size:14px}
+.tier-result a{font-weight:700;color:#12677a;text-decoration:underline}
+.plan:target{outline:3px solid #219ba7;outline-offset:3px}
+#matrix caption{caption-side:bottom;text-align:left;padding:12px;font-size:13px}
+@media(max-width:900px){.tier-fields{grid-template-columns:1fr 1fr}}
+@media(max-width:580px){.tier-fields{grid-template-columns:100%}.tier-result:not(:empty){align-items:start;flex-direction:column}}

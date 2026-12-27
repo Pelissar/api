@@ -15,10 +15,11 @@ function render(plans){
  for(const x of plans.slice(0,100)){
   if(!x||typeof x.name!=='string'||!x.name.trim()||x.name.length>80||x.monthly_price===null||x.monthly_price===''||!Number.isFinite(Number(x.monthly_price))||Number(x.monthly_price)<0||!Number.isInteger(x.monthly_replies)||x.monthly_replies<1||x.monthly_replies>1000000)continue;
   const p=make('article','plan'+(x.featured===true?' featured':''));
-  p.append(make('div','plan-top',x.featured===true?'RECOMENDADO':'EXE AI'),make('h3','',x.name),make('p','summary',typeof x.summary==='string'?x.summary.slice(0,600):'Atendimento inteligente para empresas.'));
+  p.id='tier-'+catalog.length;
+  p.append(make('div','plan-top',({Essencial:'ATENDIMENTO',Profissional:'VENDAS E CRM',Empresarial:'AUTOMAÇÃO E PÓS-VENDA'})[x.name]||'EXE AI'),make('h3','',x.name),make('p','summary',typeof x.summary==='string'?x.summary.slice(0,600):'Atendimento inteligente para empresas.'));
   const price=make('div','price',format.format(Number(x.monthly_price)));price.append(make('small','','/ mês'));p.append(price,make('div','quota',count.format(x.monthly_replies)+' respostas IA/mês · referência comercial'));
   const benefits=make('ul');for(const benefit of (Array.isArray(x.features)?x.features:[]).slice(0,16)){if(typeof benefit==='string')benefits.append(make('li','',benefit.slice(0,400)))}
-  const link=contact('Olá! Tenho interesse no plano '+x.name+' da EXE AI. Quero confirmar condições e receber uma proposta.');if(x.featured===true)link.className='button primary';p.append(benefits,link);nodes.push(p);catalog.push(x);
+  const link=contact('Olá! Tenho interesse no plano '+x.name+' da EXE AI. Quero confirmar condições e receber uma proposta.');link.textContent='Quero o '+x.name+' ↗';if(x.featured===true)link.className='button primary';p.append(benefits,link);nodes.push(p);catalog.push(x);
  }
  if(nodes.length){container.replaceChildren(...nodes);comparePlans(catalog);
  const notice=document.querySelector('#reference-date');
@@ -47,6 +48,41 @@ const lead=document.getElementById('contact-form');
 lead?.addEventListener('submit',e=>{e.preventDefault();const segment=document.getElementById('segment').value,interest=document.getElementById('interest').value;const text=['Olá! Quero conhecer a EXE AI.',segment?'Segmento: '+segment:null,'Interesse: '+interest,'Gostaria de conversar sobre implantação e planos.'].filter(Boolean).join('\n');window.location.assign(contactUrl(text))});
 
 
+function staffLimit(plan){
+ const label=plan.features?.find?.(f=>typeof f==='string'&&/^Até \d+ atendentes?$/.test(f));
+ return label?Number(label.split(' ')[1]):0
+}
+function choosePlan(plans,included,people,replies,feature){
+ return plans.filter(p=>staffLimit(p)>=people&&p.monthly_replies>=replies&&(!feature||included.get(p.name).has(feature))).sort((a,b)=>a.monthly_price-b.monthly_price)[0]
+}
+function planGuide(plans,included,features){
+ const host=document.getElementById('plan-list');
+ if(!plans.every(staffLimit))return;
+ const form=make('form','tier-guide');
+ form.append(make('h3','','Qual é o menor plano que atende sua empresa?'),make('p','','Informe a equipe sem contar o administrador. Para estimar o volume, multiplique as conversas mensais pelas respostas da IA em cada uma.'));
+ const fields=make('div','tier-fields');
+ function number(title,placeholder,min){
+  const label=make('label','',title),input=make('input');
+  input.type='number';input.inputMode='numeric';input.placeholder=placeholder;input.min=min;input.step=1;input.required=true;label.append(input);fields.append(label);return input
+ }
+ const people=number('Atendentes','Ex. 2',1),replies=number('Respostas de IA por mês','Ex. 1500',0);
+ const label=make('label','','Recurso indispensável'),select=make('select');
+ select.add(new Option('Atendimento básico',''));
+ for(const item of features)if(!item.startsWith('Tudo do ')&&!plans.every(p=>included.get(p.name).has(item)))select.add(new Option(item,item));
+ label.append(select);fields.append(label);
+ const button=make('button','button dark-button','Ver indicação');button.type='submit';fields.append(button);
+ const result=make('div','tier-result');result.setAttribute('role','status');
+ form.append(fields,result);host.before(form);
+ form.oninput=()=>result.replaceChildren();
+ form.onsubmit=e=>{
+  e.preventDefault();
+  const p=choosePlan(plans,included,people.valueAsNumber,replies.valueAsNumber,select.value);
+  const a=make('a','',p?'Ver '+p.name+' ↓':'Montar proposta ↓');
+  a.href=p?'#tier-'+plans.indexOf(p):'#personalizado';
+  result.replaceChildren(make('strong','',p?p.name+' · '+format.format(p.monthly_price)+'/mês':'Personalizado · sob consulta'),make('span','',p?'Até '+staffLimit(p)+' atendente'+(staffLimit(p)>1?'s':'')+' e '+count.format(p.monthly_replies)+' respostas de IA por mês.':'A combinação solicitada ultrapassa os limites dos planos disponíveis.'),a)
+ }
+}
+
 function comparePlans(plans){
  if(plans.length<2)return;
  const table=make('table'), head=make('tr');
@@ -61,20 +97,26 @@ function comparePlans(plans){
  }
  row('Mensalidade',plans.map(p=>format.format(Number(p.monthly_price))));
  row('Respostas de IA por mês',plans.map(p=>count.format(p.monthly_replies)));
- const included=new Map();
- for(const plan of plans){
-  const items=new Set((Array.isArray(plan.features)?plan.features:[]).slice(0,16).filter(v=>typeof v==='string').map(v=>v.trim().slice(0,400)));
-  included.set(plan.name,items)
- }
- for(const items of included.values()){
-  for(const label of items){
-   if(!label.startsWith('Tudo do '))continue;
-   const inherited=included.get(label.slice(8));
-   if(inherited)for(const item of inherited)items.add(item);
+ if(plans.every(staffLimit))row('Atendentes além do administrador',plans.map(p=>'Até '+staffLimit(p)));
+ row('Custo por 1.000 respostas¹',plans.map(p=>format.format(1000*p.monthly_price/p.monthly_replies)));
+ function benefits(plan,seen=new Set()){
+  const items=new Set();
+  if(!plan||seen.has(plan))return items;
+  seen.add(plan);
+  for(const value of Array.isArray(plan.features)?plan.features.slice(0,16):[]){
+   if(typeof value!=='string')continue;
+   const label=value.trim().slice(0,400);
+   if(label.startsWith('Tudo do ')){
+    for(const inherited of benefits(plans.find(p=>p.name===label.slice(8)),seen))items.add(inherited)
+   }else if(!/^Até \d+ atendentes?$/.test(label))items.add(label)
   }
+  return items
  }
+ const included=new Map(plans.map(p=>[p.name,benefits(p)]));
  const features=new Set([...included.values()].flatMap(set=>[...set]));
- for(const item of features)if(!item.startsWith('Tudo do '))row(item,plans.map(p=>included.get(p.name).has(item)?'Sim':'Consultar'));
+ for(const item of features)row(item,plans.map(p=>included.get(p.name).has(item)?'Incluído':'Não incluído'));
+ planGuide(plans,included,features);
+ table.createCaption().textContent='¹ Média com uso total da franquia mensal. Não representa o preço de respostas excedentes.';
  document.getElementById('matrix').replaceChildren(table);
  document.getElementById('compare').hidden=false;
 }
