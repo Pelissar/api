@@ -45,7 +45,7 @@ test('Editorial pages use anonymous public data, escape markup and exclude draft
 });
 
 test('Generated EXE AI content uses product branding, with clear external processing disclosures',()=>{
- for(const path of ['index.html','404.html','planos/index.html','demo.html','status/index.html',...segments.map(s=>s[0]+'/index.html')]){
+ for(const path of ['index.html','404.html','planos/index.html','status/index.html',...segments.map(s=>s[0]+'/index.html')]){
   const html=file(path);
   assert.match(html,/EXE AI/);
   assert.doesNotMatch(html,/openai|coexy|supabase|chatgpt/i,path);

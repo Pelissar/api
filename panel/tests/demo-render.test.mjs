@@ -28,3 +28,9 @@ for(const name of ['dashboard','chat','crm','proposals','history']){
   assert.doesNotMatch(text,/openai|coexy|supabase|chatgpt|netlify/i);
  });
 }
+
+test('Generated demonstration uses EXE AI branding',()=>{
+ const html=readFileSync('public/demo.html','utf8');
+ assert.match(html,/EXE AI/);
+ assert.doesNotMatch(html,/openai|coexy|supabase|chatgpt/i);
+});
