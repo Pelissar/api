@@ -34,3 +34,27 @@ test('production EXE AI domain is authorized for the authenticated image endpoin
  const h=createMediaHandler({env,fetcher:async()=>Response.json(null)});
  assert.equal((await h(req(auth,'https://exeai26.netlify.app'))).status,404);
 });
+
+
+import {runQueue,socialPhoto,greetingCard} from '../server/wa-worker.mjs';
+test('social photo filter excludes typed greetings, questions and payment captions',async()=>{
+ for(const caption of ['','Bom dia! 🌻','Boa tarde','Boa noite 🙏','Feliz Natal'])assert.equal(socialPhoto({body:'[Imagem]\n'+caption,wa_image_id:'123456'}),true);
+ for(const caption of ['Bom dia, quanto custa?', 'comprovante Pix','pedido 123'])assert.equal(socialPhoto({body:'[Imagem]\n'+caption,wa_image_id:'123456'}),false);
+ assert.equal(socialPhoto({body:'Bom dia!'}),false);
+ for(const result of ['{"greeting":false}','{"greeting":"true"}','invalid'])assert.equal(await greetingCard('image','key',async()=>Response.json({choices:[{message:{content:result}}]})),false);
+});
+test('image-only greeting cancels the leased job without a reply or Pix workflow',async()=>{
+ let checks=0,cancels=0;
+ const fetcher=async(u,opt)=>{
+  const path=new URL(u).pathname.split('/').pop();
+  const rows={luiza_wa_claim:{kind:'ai',source_id:'src',thread_id:'thread',tenant_id:'test',id:'job',lease:'lease',plan_level:3,ed_sale:'sale'},luiza_preferences:[{ai_enabled:true,auto_whatsapp_enabled:true,media_analysis_enabled:true}],luiza_messages:[{author_role:'client',id:'src',body:'[Imagem]',wa_image_id:ref.image_id}],luiza_threads:[{sector:'ATENDIMENTO',status:'OPEN',wa_phone_number_id:channel.phone_number_id}],luiza_catalog:[],exe_proposals:[],luiza_knowledge:[]};
+  if(Object.hasOwn(rows,path))return Response.json(rows[path]);
+  if(path===ref.image_id)return Response.json({url,mime_type:'image/jpeg',file_size:jpeg.length});
+  if(u===url)return new Response(jpeg,{headers:{'Content-Type':'image/jpeg'}});
+  if(path==='completions'){checks++;return Response.json({choices:[{message:{content:'{"greeting":true}'}}]})}
+  if(path==='luiza_wa_prepare'){assert.equal(JSON.parse(opt.body).p_body,null);cancels++;return Response.json(null)}
+  throw Error('Unexpected '+path);
+ };
+ const result=await runQueue({env:{COEXY_SEND_ENABLED:'true',COEXY_API_KEY:'mock',OPENAI_API_KEY:'mock',SUPABASE_SERVICE_ROLE_KEY:'mock'},channels:[channel],fetcher});
+ assert.deepEqual([result.state,checks,cancels],['cancelled',1,1]);
+});

@@ -57,7 +57,12 @@ export function parseMeta(payload){
    for(const c of Array.isArray(v.contacts)?v.contacts.slice(0,100):[])if(digits(c?.wa_id,7,20))contacts.set(c.wa_id,str(c.profile?.name,120));
    for(const m of v.messages){
     if(items.length>=50||!m||!digits(m.from,7,20)||typeof m.id!=='string'||m.id.length<1||m.id.length>512||/[\x00-\x1f\x7f]/.test(m.id))throw Error('message');
+    if(['reaction','sticker','system'].includes(m.type)){ignored++;continue}
     const body=bodyText(m);if(!body)throw Error('message');
+    if(body==='[Mensagem não textual recebida]'&&m.type!=='text'){
+     const type=/^[a-z_]{1,36}$/.test(m.type||'')?m.type:'unknown';
+     console.info(JSON.stringify({component:'wa-ignored',type}));ignored++;continue;
+    }
     let provider_at=null;
     if(m.timestamp!=null){const t=String(m.timestamp);if(!/^\d{1,12}$/.test(t))throw Error('timestamp');const d=new Date(Number(t)*1000);if(!Number.isFinite(d.getTime()))throw Error('timestamp');provider_at=d.toISOString()}
     items.push({phone_number_id:pn,provider_message_id:m.id,phone:m.from,customer_name:contacts.get(m.from)||m.from,body,provider_at,...imageReference(m),...mediaReference(m)});
@@ -144,3 +149,4 @@ export async function handleWebhook(req,{env=process.env,fetcher=fetch}={}){
   return json(live.ignored?409:200,{received:parsed.items.length,accepted:live.accepted,duplicates:live.duplicates,ignored:live.ignored+parsed.ignored,history:aux.history,events:aux.events,statuses:aux.statuses,aux_ignored:aux.aux_ignored+extra.skipped,...(live.ignored?{error:'channel_not_enabled_or_stale_message'}:{})});
  }catch{return json(503,{error:'database_unavailable'})}
 }
+

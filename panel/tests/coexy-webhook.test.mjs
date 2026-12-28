@@ -47,3 +47,14 @@ test('live image keeps the provider media ID and caption, not a URL',()=>{
  const result=parseMeta(p).items[0];assert.equal(result.image_id,'123456789012345');assert.equal(result.body,'[Imagem]\nFoto do produto');assert.ok(!('url' in result));
  m.image.id='../../invalid';assert.equal(parseMeta(p).items[0].image_id,undefined);
 });
+
+
+test('technical events, reactions and stickers do not open conversations or trigger replies',async()=>{
+ const p=structuredClone(payload),rows=p.entry[0].changes[0].value.messages;
+ for(const type of ['system','unknown','unsupported','reaction','sticker'])rows.push({...rows[0],type});
+ assert.equal(parseMeta(p).items.length,1);
+ rows.shift();
+ let calls=0;
+ const res=await handleWebhook(req(p),{env,fetcher:async()=>{calls++;throw Error()}});
+ assert.equal(res.status,200);assert.equal(calls,0);assert.equal((await res.json()).ignored,5);
+});
