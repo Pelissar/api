@@ -85,3 +85,23 @@ test('Realtime keeps a fallback, coalesces invalidations, ignores other tenants 
  for(const [fn,n] of timers)if(n===190){timers.delete(fn);fn()}
  assert.equal(updates,1);stop();assert.equal(timers.size,0);assert.equal(listeners.size,0)
 });
+
+test('Provider diagnostics use neutral wording and preserve actionable business errors',()=>{
+ const c=vm.createContext({});
+ vm.runInContext(source.slice(source.indexOf('function panelText('),source.indexOf('function note(')),c);
+ for(const name of ['OPENAI_API_KEY','Coexy','Supabase','PostgREST','Netlify','ChatGPT','GPT-4']){
+  assert.equal(c.panelText(name+' is unavailable','fallback'),'fallback');
+  assert.doesNotMatch(c.error(Error(name)),/openai|coexy|supabase|postgres|netlify|chatgpt|gpt-/i);
+ }
+ assert.equal(c.error(Error('Revise o e-mail.')),'Revise o e-mail.');
+});
+test('EXE AI branding for client surfaces and explicit external processing information',()=>{
+ const html=fs.readFileSync('public/painel.html','utf8');
+ const status=fs.readFileSync('public/status/index.html','utf8');
+ assert.doesNotMatch(html+status,/pelissar software|openai|coexy|supabase/i);
+ const settings=source.slice(source.indexOf('async function prefs('),source.indexOf('async function legacy('));
+ assert.doesNotMatch(settings,/openai|coexy|supabase|chatgpt/i);
+ assert.match(settings,/serviço externo de IA/);
+ assert.match(settings,/custo adicional/);
+ assert.match(settings,/não envia mensagens aos clientes/);
+});

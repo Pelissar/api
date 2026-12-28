@@ -1,8 +1,8 @@
 (()=>{
 const $=id=>document.getElementById(id);
 const add=(p,tag,text,cls='')=>{const e=document.createElement(tag);e.className=cls;e.textContent=text;p.append(e);return e};
-const services={site:['Site da EXE AI','Página inicial neste navegador'],panel:['Painel do cliente','Tela de login neste navegador'],ai:['Inteligência artificial','Acesso ao modelo pela API'],meta:['WhatsApp Business · Meta','Incidentes informados pela Meta'],data:['Dados da plataforma','Leitura do catálogo de planos']};
-const labels={ok:'Disponível',clear:'Sem alerta no feed',unknown:'Sem confirmação',warn:'Atenção',down:'Indisponível',maintenance:'Em manutenção',resolved:'Resolvido',info:'Aviso'};
+const services={site:['Site da EXE AI','Página inicial neste navegador'],panel:['Painel do cliente','Tela de login neste navegador'],ai:['Assistente EXE AI','Conexão com o serviço de inteligência artificial'],meta:['WhatsApp Business','Incidentes comunicados pelo canal oficial'],data:['Dados da plataforma','Leitura do catálogo de planos']};
+const labels={ok:'Disponível',clear:'Sem alertas publicados',unknown:'Sem confirmação',warn:'Atenção',down:'Indisponível',maintenance:'Em manutenção',resolved:'Resolvido',info:'Aviso'};
 const when=t=>new Date(t).toLocaleString('pt-BR',{timeZone:'America/Sao_Paulo',dateStyle:'short',timeStyle:'short'})+' (Brasília)';
 const rank=['ok','clear','unknown','maintenance','warn','down'];
 function draw({checks,items}){
@@ -14,7 +14,7 @@ function draw({checks,items}){
   states.push(state);
   const row=add($('rows'),'div','','row'),info=add(row,'div','');
   add(info,'h3',name);add(info,'p',desc);
-  if(key==='meta')add(info,'a','Consultar a Meta ↗').href='https://metastatus.com/whatsapp-business-api';
+  if(key==='meta')add(info,'a','Consultar fonte oficial ↗').href='https://metastatus.com/whatsapp-business-api';
   if(active.length)add(info,'a',' Ver comunicado ↓').href='#avisos';
   add(row,'span',labels[state],'badge '+state)
  }

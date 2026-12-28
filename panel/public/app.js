@@ -33,7 +33,7 @@ const paths={
 };
 function icon(name){const s=document.createElementNS('http://www.w3.org/2000/svg','svg');s.setAttribute('viewBox','0 0 24 24');s.setAttribute('fill','none');s.setAttribute('stroke','currentColor');s.setAttribute('stroke-width','1.65');s.setAttribute('stroke-linecap','round');s.setAttribute('stroke-linejoin','round');s.setAttribute('aria-hidden','true');s.setAttribute('class','icon');for(const d of paths[name]||paths.empty){const p=document.createElementNS('http://www.w3.org/2000/svg','path');p.setAttribute('d',d);s.append(p)}return s}
 
-let assistantName='Luiza',assistantTitle='Atendimento';
+let assistantName='EXE AI',assistantTitle='Atendimento';
 const sectorNames={ATENDIMENTO:'Atendimento inicial',FINANCEIRO:'Financeiro',TECNICO:'Técnico',SUPORTE:'Suporte',ADMINISTRACAO:'Administração'};
 const stateNames={NEW:'Novo',OPEN:'Em atendimento',WAITING:'Aguardando',TRANSFERRED:'Transferido',RESOLVED:'Concluído',CLOSED:'Encerrado'};
 const labels={admin:'Administrador',team:'Equipe',client:'Cliente'};
@@ -65,7 +65,7 @@ function table(p,heads,items,render){if(!items.length){empty(p,'Nenhum registro 
 const cell=(r,v)=>add(r,'td',v);
 function panelText(value,fallback){
  const text=String(value||'').trim();
- if(!text||/supabase|uuids?|[\da-f]{8}-(?:[\da-f]{4}-){3}[\da-f]{12}|coexy|postgres|postgrest/i.test(text))return fallback;
+ if(!text||/supabase|open[ _-]?ai|chatgpt|\bgpt[-_ ]?\d|netlify|nexus|coexy|uuids?|[\da-f]{8}-(?:[\da-f]{4}-){3}[\da-f]{12}|postgres|postgrest/i.test(text))return fallback;
  return text;
 }
 function error(e){
@@ -74,7 +74,7 @@ function error(e){
  return panelText(e?.message,'Não foi possível concluir a ação. Tente novamente. Se o problema continuar, fale com o suporte.');
 }
 function note(t){$('notice').textContent=t||''}
-async function request(path,opts={}){if(!token)throw Error('Entre novamente.');const access=token,mutating=Boolean(opts.method&&opts.method.toUpperCase()!=='GET'&&opts.method.toUpperCase()!=='HEAD');if(mutating){referenceWrites++;clearReferenceReads()}try{const h={apikey:KEY,Authorization:'Bearer '+access,Accept:'application/json',...(opts.headers||{})};if(opts.body)h['Content-Type']='application/json';const r=await fetch(API_BASE+path,{...opts,headers:h,signal:AbortSignal.timeout(15000)});if(r.status===401){if(token===access)logout();throw Error('Sessão expirada. Entre novamente.')}if(!r.ok){let body;try{body=await r.json()}catch{};const msg=body?.code==='23505'?'Já existe um registro com estes dados.':body?.code==='23503'?'Conta ou cadastro relacionado não encontrado.':body?.code==='42501'?'Ação não permitida para sua conta ou para o responsável atual da conversa.':'Não foi possível concluir ('+r.status+').';throw Error(msg)}return r}finally{if(mutating){referenceWrites--;clearReferenceReads()}}}
+async function request(path,opts={}){if(!token)throw Error('Entre novamente.');const access=token,mutating=Boolean(opts.method&&opts.method.toUpperCase()!=='GET'&&opts.method.toUpperCase()!=='HEAD');if(mutating){referenceWrites++;clearReferenceReads()}try{const h={apikey:KEY,Authorization:'Bearer '+access,Accept:'application/json',...(opts.headers||{})};if(opts.body)h['Content-Type']='application/json';const r=await fetch(API_BASE+path,{...opts,headers:h,signal:AbortSignal.timeout(15000)});if(r.status===401){if(token===access)logout();throw Error('Sessão expirada. Entre novamente.')}if(!r.ok){let body;try{body=await r.json()}catch{};const msg=body?.code==='23505'?'Já existe um registro com estes dados.':body?.code==='23503'?'Conta ou cadastro relacionado não encontrado.':body?.code==='42501'?'Ação não permitida para sua conta ou para o responsável atual da conversa.':'Não foi possível concluir a ação. Tente novamente em instantes.';throw Error(msg)}return r}finally{if(mutating){referenceWrites--;clearReferenceReads()}}}
 // Read coalescing is session-local. Only low-volatility sector labels receive a TTL.
 // Stock, messages, clients, accounts and preferences are always fetched live.
 const referenceReads=new Map();
@@ -115,8 +115,8 @@ async function list(t,params){
 async function count(t,params={}){const r=await request('/rest/v1/'+t+'?'+qp({select:'id',limit:'1',...params}),{headers:{Prefer:'count=exact'}});const n=r.headers.get('content-range')?.split('/').pop();if(n===undefined||n==='*')throw Error('Contagem não disponível.');return Number(n)}
 async function rpc(name,body){return (await request('/rest/v1/rpc/'+name,{method:'POST',body:JSON.stringify(body)})).json().catch(()=>null)}
 async function write(t,method,filters,body){const res=await request('/rest/v1/'+t+(filters?'?'+qp(filters):''),{method,headers:{Prefer:'return=representation'},body:JSON.stringify(body)});const rows=await res.json();if(!Array.isArray(rows)||rows.length!==1)throw Error('Alteração não confirmada.');return rows[0]}
-async function localApi(path,body){const r=await fetch('/.netlify/functions/'+path,{method:body?'POST':'GET',headers:{Authorization:'Bearer '+token,...(body?{'Content-Type':'application/json'}:{})},...(body?{body:JSON.stringify(body)}:{}),cache:'no-store',signal:AbortSignal.timeout(48000)});const data=await r.json().catch(()=>({}));if(!r.ok)throw Error(data.message||'Integração indisponível ('+r.status+').');return data}
-function logout(){closeInbox?.();closeInbox=null;contract={level:0,seats:0};resetMonitor();staffPhotos?.reset();clearReferenceReads();currentCompanyName='';assistantName='Luiza';assistantTitle='Atendimento';$('shell').classList.remove('chat-active');sidebarStatusAt=0;$('ai-side-status').hidden=true;setMenu(false);rev++;clearInterval(chatRefresh);clearTimeout(sessionTimer);chatRefresh=null;sessionTimer=null;const access=token;token='';refreshToken='';me=null;selected=null;view='dashboard';clear($('content'));$('shell').hidden=true;$('login').hidden=false;$('password').value='';$('login-error').textContent='';if(access)fetch(API_BASE+'/auth/v1/logout',{method:'POST',headers:{apikey:KEY,Authorization:'Bearer '+access}}).catch(()=>{})}
+async function localApi(path,body){const r=await fetch('/.netlify/functions/'+path,{method:body?'POST':'GET',headers:{Authorization:'Bearer '+token,...(body?{'Content-Type':'application/json'}:{})},...(body?{body:JSON.stringify(body)}:{}),cache:'no-store',signal:AbortSignal.timeout(48000)});const data=await r.json().catch(()=>({}));if(!r.ok)throw Error(data.message||'Serviço indisponível no momento. Tente novamente em instantes.');return data}
+function logout(){closeInbox?.();closeInbox=null;contract={level:0,seats:0};resetMonitor();staffPhotos?.reset();clearReferenceReads();currentCompanyName='';assistantName='EXE AI';assistantTitle='Atendimento';$('shell').classList.remove('chat-active');sidebarStatusAt=0;$('ai-side-status').hidden=true;setMenu(false);rev++;clearInterval(chatRefresh);clearTimeout(sessionTimer);chatRefresh=null;sessionTimer=null;const access=token;token='';refreshToken='';me=null;selected=null;view='dashboard';clear($('content'));$('shell').hidden=true;$('login').hidden=false;$('password').value='';$('login-error').textContent='';if(access)fetch(API_BASE+'/auth/v1/logout',{method:'POST',headers:{apikey:KEY,Authorization:'Bearer '+access}}).catch(()=>{})}
 $('logout').onclick=logout;
 function scheduleRefresh(expires){clearTimeout(sessionTimer);sessionTimer=setTimeout(async()=>{if(!refreshToken)return;const old=refreshToken;try{const r=await fetch(API_BASE+'/auth/v1/token?grant_type=refresh_token',{method:'POST',headers:{apikey:KEY,'Content-Type':'application/json'},body:JSON.stringify({refresh_token:old}),signal:AbortSignal.timeout(12000)});if(!r.ok)throw Error();const d=await r.json();if(refreshToken!==old)return;clearReferenceReads();token=d.access_token;closeInbox?.renew();refreshToken=d.refresh_token;scheduleRefresh(d.expires_in)}catch{if(refreshToken===old)logout()}},Math.max(15,(Number(expires)||3600)-60)*1000)}
 $('login-form').onsubmit=async e=>{e.preventDefault();const b=e.submitter;b.disabled=true;$('login-error').textContent='';try{const r=await fetch(API_BASE+'/auth/v1/token?grant_type=password',{method:'POST',headers:{apikey:KEY,'Content-Type':'application/json'},body:JSON.stringify({email:$('email').value.trim(),password:$('password').value}),signal:AbortSignal.timeout(15000)});if(!r.ok)throw Error('Confira seu e-mail, senha e confirmação da conta.');const d=await r.json();if(!d.access_token)throw Error('Sessão inválida.');token=d.access_token;refreshToken=d.refresh_token||'';$('password').value='';
@@ -278,7 +278,7 @@ function mountMonitor(parent){
  if(currentHealth)updateMonitor(currentHealth);else add(host,'small','Consultando os atendimentos…');
  void refreshAiSidebar(true);
 }
-const workerLabels={not_configured:'Serviço indisponível',unavailable:'Integração indisponível',disabled:'Processador desativado',accepted:'Envio confirmado',empty:'Fila sem pendências',cancelled:'Atendimento interrompido',unconfirmed:'Envio não confirmado',error:'Falha no processador',idle:'Aguardando processamento'};
+const workerLabels={not_configured:'Serviço indisponível',unavailable:'Integração indisponível',disabled:'Automação desativada',accepted:'Envio confirmado',empty:'Fila sem pendências',cancelled:'Atendimento interrompido',unconfirmed:'Envio não confirmado',error:'Falha na automação',idle:'Aguardando processamento'};
 async function refreshAiSidebar(force=false){
  const pane=$('ai-side-status');
  if(!isStaff()){pane.hidden=true;return}
@@ -287,13 +287,13 @@ async function refreshAiSidebar(force=false){
  try{
   const s=await rpc('luiza_worker_status',{p_thread:null});if(!me||me.user_id!==user)return;
   if(isAdmin()&&s.health)updateMonitor(s.health);
-  assistantName=s.assistant_name||'Luiza';assistantTitle=s.assistant_title||'Atendimento';
+  assistantName=s.assistant_name||'EXE AI';assistantTitle=s.assistant_title||'Atendimento';
   clear(pane);pane.hidden=false;
   const head=add(pane,'div',null,'ai-side-head');const img=add(head,'img');img.src='/brand-v4.webp';img.alt='';
   const body=add(head,'div');add(body,'strong',assistantName+' · '+assistantTitle);add(body,'small',s.ai_enabled&&s.auto_whatsapp_enabled?'WhatsApp automático ativo':'Automação WhatsApp desativada');
-  const status=add(pane,'div',workerLabels[s.worker_state]||'Processador: estado não confirmado','ai-worker-label');status.classList.toggle('problem',['not_configured','unavailable','error','unconfirmed','disabled'].includes(s.worker_state)||!s.worker_enabled);
+  const status=add(pane,'div',workerLabels[s.worker_state]||'Status da automação indisponível','ai-worker-label');status.classList.toggle('problem',['not_configured','unavailable','error','unconfirmed','disabled'].includes(s.worker_state)||!s.worker_enabled);
   if(s.worker_state==='unavailable')add(pane,'small','WhatsApp temporariamente indisponível. A fila será retomada automaticamente.');
-  if(Number(s.queued)>0)add(pane,'small',String(s.queued)+' resposta(s) aguardando processamento.');
+  if(Number(s.queued)>0)add(pane,'small',Number(s.queued)===1?'1 resposta na fila.':String(s.queued)+' respostas na fila.');
   if(isAdmin()&&s.health&&monitorText(s.health))btn(pane,'Revisar alertas ('+(s.health.attention_count||1)+')',()=>go('dashboard'),'ghost');
   if(isAdmin()){const edit=btn(pane,'Configurar assistente',()=>go('luiza'),'ghost');edit.setAttribute('aria-label','Configurar automação')}
  }catch{if(me?.user_id===user){if(isAdmin())updateMonitor({problem:'offline'});clear(pane);pane.hidden=false;add(pane,'small','Estado da IA indisponível.')}}finally{sidebarStatusBusy=false}
@@ -451,7 +451,7 @@ function renderWhatsAppPhoto(parent,m,stillCurrent){
   let objectUrl;
   try{
    const res=await fetch(API_BASE+'/functions/v1/exe-media?message_id='+encodeURIComponent(m.id),{headers:{apikey:KEY,Authorization:'Bearer '+token},cache:'no-store',signal:AbortSignal.timeout(28000)});
-   if(!res.ok){const err=await res.json().catch(()=>({}));throw Error(res.status===410?'A foto expirou no WhatsApp. Solicite o reenvio.':res.status===413?'Foto acima do limite de 5 MB.':err.error==='not_configured'?'Integração de mídia não configurada.':'Não foi possível carregar a foto.')}
+   if(!res.ok){const err=await res.json().catch(()=>({}));throw Error(res.status===410?'A foto expirou no WhatsApp. Solicite o reenvio.':res.status===413?'Foto acima do limite de 5 MB.':err.error==='not_configured'?'O acesso às fotos ainda não está disponível. Entre em contato com o suporte.':'Não foi possível carregar a foto.')}
    const blob=await res.blob();if(!['image/jpeg','image/png','image/webp'].includes(blob.type)||blob.size>5*1024*1024)throw Error('Formato de imagem não suportado.');
    if(!stillCurrent()||!frame.isConnected)return;
    objectUrl=URL_API.createObjectURL(blob);
@@ -554,7 +554,7 @@ async function chat(p,history,revision){
   suggest=staff?btn(actions,'Sugerir resposta',async e=>{const b=e.currentTarget;b.disabled=true;try{sendStatus.textContent='Gerando resposta…';const x=await localApi('luiza',{mode:'draft',thread_id:id});if(selected!==id)return;input.value=x.reply;sendStatus.textContent=x.sector?'Sugestão de setor: '+labelSector(x.sector)+'. Revise a resposta.':'Sugestão pronta para revisão.'}catch(e){if(selected===id)sendStatus.textContent=error(e)}finally{b.disabled=false}},'secondary'):null;
   submit=add(actions,'button','Enviar mensagem','primary');submit.type='submit';sendStatus=add(compose,'p','','statusline');
   const thisInput=input,thisNote=internal,thisSubmit=submit,thisStatus=sendStatus;let pendingRequest=null,pendingBody='';
-  compose.onsubmit=async e=>{e.preventDefault();if(busy||!thisInput.value.trim()||selected!==id||!current)return;if(staff&&!owns(current)){note('Assuma a conversa antes de responder.');return}if(current.channel==='whatsapp'&&!thisNote?.checked&&thisInput.value.trim().length>3500){note('Use até 3500 caracteres para WhatsApp.');return}busy=true;thisSubmit.disabled=true;try{const external=current.channel==='whatsapp'&&!thisNote?.checked;if(external){const text=thisInput.value.trim();if(pendingBody!==text||!pendingRequest){pendingRequest=crypto.randomUUID();pendingBody=text}await localApi('wa-send',{thread_id:id,body:text,request_id:pendingRequest});pendingRequest=null;pendingBody=''}else await rpc('luiza_send_message',{p_thread:id,p_body:thisInput.value,p_internal:Boolean(thisNote?.checked)});thisInput.value='';thisStatus.textContent=external?'Na fila. Aguarde a confirmação da API.':thisNote?.checked?'Nota registrada.':'Mensagem registrada.';if(selected===id)await updateThread();if(!staff)triggerAi(id)}catch(e){thisStatus.textContent=error(e)}finally{busy=false;thisSubmit.disabled=false}};
+  compose.onsubmit=async e=>{e.preventDefault();if(busy||!thisInput.value.trim()||selected!==id||!current)return;if(staff&&!owns(current)){note('Assuma a conversa antes de responder.');return}if(current.channel==='whatsapp'&&!thisNote?.checked&&thisInput.value.trim().length>3500){note('Use até 3500 caracteres para WhatsApp.');return}busy=true;thisSubmit.disabled=true;try{const external=current.channel==='whatsapp'&&!thisNote?.checked;if(external){const text=thisInput.value.trim();if(pendingBody!==text||!pendingRequest){pendingRequest=crypto.randomUUID();pendingBody=text}await localApi('wa-send',{thread_id:id,body:text,request_id:pendingRequest});pendingRequest=null;pendingBody=''}else await rpc('luiza_send_message',{p_thread:id,p_body:thisInput.value,p_internal:Boolean(thisNote?.checked)});thisInput.value='';thisStatus.textContent=external?'Mensagem na fila. Aguarde a confirmação de envio.':thisNote?.checked?'Nota registrada.':'Mensagem registrada.';if(selected===id)await updateThread();if(!staff)triggerAi(id)}catch(e){thisStatus.textContent=error(e)}finally{busy=false;thisSubmit.disabled=false}};
   if(context){setDetails(false,false);clear(context);const ch=add(context,'div',null,'context-head');add(ch,'h2','Informações do contato');closeDetailsButton=btn(ch,'Fechar',()=>setDetails(false),'ghost context-toggle');ctx=add(context,'div',null,'context-content')}
   showHeader(t);await updateThread();
  }
@@ -596,7 +596,7 @@ async function chat(p,history,revision){
    btn(line,'Revisar Pix',()=>{setDetails(true);section.scrollIntoView({block:'start'})},'primary');
   });
   add(ctx,'h3','Histórico de movimentações');if(!events.length)add(ctx,'p','Nenhuma movimentação.','sub');
-  for(const x of events){const ev=add(ctx,'div',null,'event');add(ev,'strong',x.actor_name);add(ev,'div',panelText(x.detail,'Atendimento atualizado.'));add(ev,'small',dt(x.created_at))}
+  for(const x of events){const ev=add(ctx,'div',null,'event');add(ev,'strong',panelText(x.actor_name,'EXE AI'));add(ev,'div',panelText(x.detail,'Atendimento atualizado.'));add(ev,'small',dt(x.created_at))}
  }
  async function route(action,sector=null){
   const id=selected;if(!id||routeBusy)return;routeBusy=true;
@@ -633,7 +633,7 @@ async function chat(p,history,revision){
     if(old?.key===key){messagesPanel.append(old.node);bubbles.set(m.id,old);continue}
     const out=staff?m.author_role!=='client':m.author_role==='client';const item=add(messagesPanel,'article',null,'bubble'+(out?' out':'')+(m.internal?' note':'')+(m.author_role==='ai'?' ai-message':''));
     bubbles.set(m.id,{key,node:item});
-    const heading=m.internal?'NOTA INTERNA — '+m.author_name:m.author_role==='system'?'Atendimento':m.wa_origin==='history'&&m.author_role!=='client'?'Empresa - histórico':m.author_role==='ai'?(m.author_name==='Luiza'?'Luiza - Atendimento':m.author_name||'Assistente virtual'):m.author_role==='client'?m.author_name.toUpperCase():m.author_name==='Lucas - CEO'?m.author_name:(labelSector(m.author_sector)||'Equipe').toUpperCase()+' — '+m.author_name;
+    const heading=m.internal?'NOTA INTERNA — '+m.author_name:m.author_role==='system'?'Atendimento':m.wa_origin==='history'&&m.author_role!=='client'?'Empresa - histórico':m.author_role==='ai'?(m.author_name==='Luiza'?'EXE AI - Atendimento':m.author_name||assistantName+' - '+assistantTitle):m.author_role==='client'?m.author_name.toUpperCase():m.author_name==='Lucas - CEO'?m.author_name:(labelSector(m.author_sector)||'Equipe').toUpperCase()+' — '+m.author_name;
     add(item,'strong',heading);if(m.wa_image_id){renderWhatsAppPhoto(item,m,()=>rev===revision&&selected===id&&serial===epoch);const caption=m.body.replace(/^\[Imagem\]\s*/,'');if(caption)add(item,'div',caption,'body')}else add(item,'div',m.body,'body');const foot=add(item,'div',null,'bubble-footer');add(foot,'time',dt(m.created_at).split(',').at(-1)?.trim()||'');if(m.wa_status&&m.author_role!=='client'){const titles={accepted:'Aceita',sent:'Enviada',delivered:'Entregue',read:'Lida',failed:'Falhou'};const tick=add(foot,'span',m.wa_status==='read'||m.wa_status==='delivered'?'✓✓':m.wa_status==='sent'?'✓':m.wa_status==='failed'?'!':'○','message-state '+m.wa_status);tick.title=titles[m.wa_status]||m.wa_status;tick.setAttribute('aria-label',tick.title)}if(m.wa_origin==='history')add(foot,'small','Histórico importado')
    }
    if(!msg.rows.length)empty(messagesPanel,'Nenhuma mensagem registrada.');
@@ -723,7 +723,7 @@ async function customersPage(p){
 async function proposalsPage(p){
  const [rows,customers,deliveryRows]=await Promise.all([list('exe_proposals',{select:'id,thread_id,customer_profile_id,customer_name,title,scope,price,recurring_price,payment_terms,delivery_terms,status,created_at,updated_at',...scope(),order:'updated_at.desc',limit:'500'}),list('exe_customers',{select:customerColumns,...scope(),order:'display_name.asc',limit:'500'}),rpc('exe_proposal_delivery_states',{}).catch(()=>null)]);
  const deliveryStates=new Map((Array.isArray(deliveryRows)?deliveryRows:[]).map(x=>[x.id,x.state]));
- const deliveryLabels={NOT_REQUESTED:'Não solicitado',MANUAL:'Envio manual necessário',WINDOW:'Aguardando janela WhatsApp',QUEUED:'Na fila de envio',RUNNING:'Processando envio',ACCEPTED:'Aceito pela API',DELIVERED:'Entregue',READ:'Lido',FAILED:'Envio não confirmado',CANCELLED:'Envio cancelado',OUTDATED:'Proposta alterada'};
+ const deliveryLabels={NOT_REQUESTED:'Não solicitado',MANUAL:'Envio manual necessário',WINDOW:'Aguardando janela WhatsApp',QUEUED:'Na fila de envio',RUNNING:'Processando envio',ACCEPTED:'Envio aceito',DELIVERED:'Entregue',READ:'Lido',FAILED:'Envio não confirmado',CANCELLED:'Envio cancelado',OUTDATED:'Proposta alterada'};
  const deliveryLabel=x=>deliveryLabels[deliveryStates.get(x.id)]||'Estado não confirmado';
  const findCustomer=id=>customers.find(c=>c.id===id);
  const labels={DRAFT:'Aguardando valores',PRICED:'Valores definidos',APPROVED:'Revisada'};
@@ -815,7 +815,7 @@ async function subscriptionPage(parent,ticket){
  if(plan.quota){
   add(heading,'h3',qty(plan.used)+' de '+qty(plan.quota)+' respostas de IA');
   const meter=add(heading,'progress');meter.max=plan.quota;meter.value=Math.min(plan.used,plan.quota);meter.setAttribute('aria-label','Uso da franquia mensal');
-  add(heading,'p',qty(Math.max(0,plan.quota-plan.used))+' restantes · '+plan.seats+' vaga(s) de atendente além do administrador.');
+  add(heading,'p',qty(Math.max(0,plan.quota-plan.used))+' restantes · '+plan.seats+(plan.seats===1?' vaga de atendente':' vagas de atendente')+' além do administrador.');
   add(heading,'p','Inclui respostas automáticas em processamento. A franquia renova no dia 1º, no horário de Brasília. O upgrade mantém o consumo do mês.','sub');
   if(plan.used>=plan.quota)add(heading,'p','Franquia esgotada. Continue o atendimento manual ou solicite um upgrade.','notice')
  }
@@ -902,13 +902,13 @@ async function sectors(p){
   const c=add(g,'div',null,'card');add(c,'span',null,'metric-icon').append(icon(x.code==='ATENDIMENTO'?'luiza':'sectors'));add(c,'h2',x.label);add(c,'p',x.description);const value=add(c,'div','…','metric');add(c,'small','Atendimentos não encerrados');
   try{const n=await count('luiza_threads',{...filters,sector:'eq.'+x.code,status:'in.(NEW,OPEN,WAITING,TRANSFERRED)'});if(current())value.textContent=String(n)}catch{if(current()){value.textContent='—';value.title='Contagem indisponível. Use Atualizar para tentar novamente.'}}
  }));
- if(current())add(p,'p','Os setores são cadastrados no banco e as permissões são aplicadas no servidor.','notice');
+ if(current())add(p,'p','Para alterar o setor de um atendente, acesse Equipe e selecione Editar acesso.','notice');
 }
 // Management permissions are validated by the server on every request, not by this UI flag.
 async function accountApi(action,data={}){
  const session=token;if(!session)throw Error('Entre novamente.');
  const r=await fetch(API_BASE+'/functions/v1/exe-management',{method:'POST',headers:{apikey:KEY,Authorization:'Bearer '+session,'Content-Type':'application/json'},body:JSON.stringify({action,data}),cache:'no-store',signal:AbortSignal.timeout(40000)});
- const x=await r.json().catch(()=>({}));if(!r.ok)throw Error(/cinco usuários|EXE_TEAM_LIMIT/.test(x.message||'')?'Limite de atendentes atingido. Desative um acesso ou solicite um upgrade em Meu plano.':x.message||'Não foi possível concluir ('+r.status+').');return x.data
+ const x=await r.json().catch(()=>({}));if(!r.ok)throw Error(/cinco usuários|EXE_TEAM_LIMIT/.test(x.message||'')?'Limite de atendentes atingido. Desative um acesso ou solicite um upgrade em Meu plano.':x.message||'Não foi possível concluir a ação. Tente novamente em instantes.');return x.data
 }
 async function renderAccessManager(p,tenant,rows,{onReload}){
  const b=box(p,'Equipe por setor','Adicione atendentes, defina o setor de cada pessoa e gerencie os acessos da equipe.');
@@ -944,9 +944,9 @@ async function renderAccessManager(p,tenant,rows,{onReload}){
 async function accounts(p){if(!isAdmin())throw Error('Acesso restrito.');const rows=await accountApi('list_users',{tenant_id:me.tenant_id});await renderAccessManager(p,me.tenant_id,rows,{onReload:()=>render()})}
 async function prefs(p){
  const x=(await list('luiza_preferences',{select:'*',...scope(),limit:'1'}))[0];if(!x)throw Error('Preferências não encontradas.');
- assistantName=x.assistant_name||'Luiza';assistantTitle=x.assistant_title||'Atendimento';
+ assistantName=x.assistant_name||'EXE AI';assistantTitle=x.assistant_title||'Atendimento';
  const f=add(p,'form',null,'settings-form');
- const identity=box(f,'Identidade do assistente','A marca da plataforma é EXE AI. Cada empresa define o nome e o cargo exibidos em suas conversas.');
+ const identity=box(f,'Identidade do assistente','Escolha como o assistente da EXE AI se apresenta aos seus clientes.');
  const identityGrid=add(identity,'div',null,'formgrid');
  const name=field(identityGrid,'Nome da empresa','text',x.company_name);name.required=true;name.maxLength=120;
  const agent=field(identityGrid,'Nome do assistente','text',assistantName);agent.required=true;agent.maxLength=48;
@@ -964,7 +964,7 @@ async function prefs(p){
  const emojis=check(bg,'Permitir emojis ocasionais',x.reply_emoji===true);
  const signature=check(bg,'Exibir assinatura em todas as respostas automáticas do WhatsApp',x.signature_each_reply!==false);
  const visual=check(bg,'Permitir análise de imagens recebidas (WhatsApp)',x.media_analysis_enabled===true);
- add(bg,'p','A análise de imagens usa o modelo da OpenAI apenas com mídias recentes da conversa autorizada. Pode aumentar o consumo de IA. Quando não houver imagem disponível, o assistente informa a limitação.','sub wide');
+ add(bg,'p','A EXE AI envia apenas imagens recentes da conversa autorizada para análise por um serviço externo de IA. Esse recurso pode aumentar o consumo do seu plano.','sub wide');
  const extras=box(f,'Áudio, PDF e pesquisa no WhatsApp','Defina quantas tentativas a empresa permite por mês. Use zero para desligar cada recurso.');
  extras.hidden=!tierAccess(3);const limits=add(extras,'div',null,'formgrid');
  const caps={};
@@ -972,7 +972,7 @@ async function prefs(p){
   const el=field(limits,label,'number',String(x[key]??0));
   el.min=0;el.max=1000;el.step=1;el.required=true;caps[key]=el;
  }
- add(extras,'p','Ao ativar, você autoriza o envio do último anexo ou da pergunta pública à OpenAI, com possível custo adicional. Cada tentativa conta, mesmo em caso de falha. Os limites reiniciam no primeiro dia do mês, no horário de Brasília.','sub');
+ add(extras,'p','Ao ativar um recurso, você autoriza a EXE AI a enviar o último anexo ou a pergunta pública a um serviço externo de IA. Pode haver custo adicional. Cada tentativa conta, mesmo se falhar. Os limites são renovados no dia 1º de cada mês, pelo horário de Brasília.','sub');
  add(extras,'p','Para pesquisar, o cliente deve digitar /pesquisar seguido de uma pergunta pública, sem dados pessoais. A resposta inclui os links das fontes.','sub');
  const length=field(bg,'Limite de caracteres por resposta','number',x.max_reply_chars||1200);length.min=100;length.max=3000;length.step=1;length.required=true;
  const channels=box(f,'Automação por canal','Controle os canais sem alterar as permissões da equipe.');
@@ -988,7 +988,7 @@ async function prefs(p){
   const saved=await write('luiza_preferences','PATCH',scope(),data);assistantName=saved.assistant_name;assistantTitle=saved.assistant_title;void refreshAiSidebar(true);note('Configurações salvas.');
  }catch(e){note(error(e))}finally{save.disabled=false}};
  if(isAdmin()&&tierAccess(3))void pixPanel(p,me.tenant_id,false);
- const preview=box(p,'Laboratório de atendimento','Teste as configurações salvas e o conhecimento da empresa. Utiliza a OpenAI, sem enviar mensagens.');
+ const preview=box(p,'Teste do assistente','Veja como a EXE AI responderia com as configurações salvas e a base de conhecimento da empresa. O teste usa processamento externo de IA e não envia mensagens aos clientes.');
  const question=field(preview,'Mensagem de teste','textarea','');question.maxLength=1600;const result=add(preview,'div',null,'preview-result');
  btn(preview,'Testar resposta',async e=>{if(!question.value.trim()){note('Digite uma mensagem de teste.');return}const b=e.currentTarget;b.disabled=true;clear(result);add(result,'p','Gerando resposta…');try{const data=await localApi('luiza',{mode:'preview',prompt:question.value.trim()});clear(result);add(result,'strong',assistantName+' - '+assistantTitle);add(result,'p',data.reply,'text-wrap');info(result,'Encaminhamento',data.sector?labelSector(data.sector):'Não necessário','neutral')}catch(e){clear(result);add(result,'p',error(e),'error')}finally{b.disabled=false}},'primary');
 }
