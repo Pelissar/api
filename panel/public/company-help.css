@@ -17,3 +17,13 @@
 .help-layout .help-msg p{white-space:pre-wrap;color:var(--text);margin:6px 0 0;line-height:1.55}
 .help-photo{max-width:100%;height:auto}.help-root .notice:empty{display:none}
 @media(max-width:900px){.help-layout{grid-template-columns:minmax(0,1fr)}.help-list{max-height:245px}.help-case{scroll-margin-top:85px}.help-root .actions{flex-wrap:wrap}.help-thread{max-height:45vh}}
+#nav .nav-button .help-count,#menu-open .help-count{display:inline-grid;place-items:center;background:#ffcd65;color:#19273b;font:700 12px/1 system-ui;border-radius:30px;min-width:21px;height:21px;padding:0 5px;margin-left:auto;flex:none}
+#menu-open{position:relative}
+#menu-open .help-count{position:absolute;top:-6px;right:-8px;box-shadow:0 0 0 2px var(--panel)}
+#nav .nav-button .help-count[hidden],#menu-open .help-count[hidden]{display:none}
+.help-item.help-unread strong:before{display:inline-block;content:'';background:var(--accent);width:9px;height:9px;border-radius:50%;margin-right:7px}
+.help-layout button.help-item.help-unread{border-color:var(--accent)}
+@media(min-width:801px){
+ .compact-nav #nav .nav-button[data-page=helpdesk]{position:relative}
+ .compact-nav #nav .nav-button .help-count{position:absolute;right:0;top:0;font-size:10px;min-width:16px;height:16px;padding:0 3px}
+}

@@ -36,3 +36,34 @@ test('Gestão decide pelo identificador do pedido',async()=>{
   assert.equal(a.calls[1].ref,'req');assert.equal(a.calls[1].action,action)
  }
 });
+
+test('Support notifications subscribe per user, clear only visible versions and stop on logout',async()=>{
+ const source=readFileSync('public/company-help.js','utf8');
+ const requests=[],badges=[],sockets=[];
+ const btn={querySelector:()=>null,setAttribute(){}};
+ let observer,update;
+ const ctx=vm.createContext({
+  token:'fake',KEY:'test',view:'profile',AbortSignal,
+  window:{addEventListener(){},removeEventListener(){}},
+  document:{querySelector:()=>btn,querySelectorAll:()=>[],addEventListener(){},removeEventListener(){}},
+  $:()=>null,add(){const b={setAttribute(){}};badges.push(b);return b},
+  setInterval(){},clearInterval(){},clearTimeout(){},setTimeout(fn,ms){if(ms===100)update=fn},
+  IntersectionObserver:class{constructor(cb){observer=cb}observe(){}disconnect(){}},
+  WebSocket:class{constructor(){sockets.push(this);this.readyState=1}send(m){this.last=JSON.parse(m)}close(){this.closed=true}},
+  fetch:async(url,opts)=>{const data=JSON.parse(opts.body);requests.push(data);return Response.json(data.p_case?[]:[21])}
+ });
+ vm.runInContext(source+";startSupportAlerts('https://example.invalid','staff1')",ctx);
+ const tick=()=>new Promise(resolve=>setImmediate(resolve));
+ sockets[0].onopen();await tick();
+ const join=sockets[0].last;
+ assert.equal(join.payload.config.postgres_changes[0].filter,'recipient=eq.staff1');
+ assert.equal(badges.at(-1).textContent,'1');
+ sockets[0].onmessage({data:JSON.stringify({topic:join.topic,event:'postgres_changes'})});update();await tick();
+ ctx.view='helpdesk';ctx.node={isConnected:true};
+ vm.runInContext('supportAlerts.watch(node,{id:21,version:4})',ctx);
+ observer([{target:ctx.node,isIntersecting:false}]);assert.equal(requests.length,2);
+ observer([{target:ctx.node,isIntersecting:true}]);await tick();
+ assert.deepEqual(requests.at(-1),{p_case:21,p_version:4});
+ assert.equal(badges.at(-1).hidden,true);
+ vm.runInContext('supportAlerts.stop()',ctx);assert.equal(sockets[0].closed,true);
+});
