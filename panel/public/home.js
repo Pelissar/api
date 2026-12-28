@@ -1,5 +1,5 @@
 'use strict';
-// Only the public commercial plan catalogue is fetched from Supabase.
+// Only public plan details are requested.
 const url='https://zbqyqdabnsgptgnffoum.supabase.co';
 const key='sb_publishable_evCHEPWx7BJe5v4wY2dc7w_Q2iUOkKY';
 const container=document.getElementById('plan-list');

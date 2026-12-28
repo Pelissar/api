@@ -29,7 +29,7 @@ export async function handler(event){
   const p=rows[0];if(!p)return missing();
   const html=p.body.split(/\n+/).filter(s=>s.trim()).map(s=>s.startsWith('## ')?'<h2>'+esc(s.slice(3))+'</h2>':'<p>'+esc(s)+'</p>').join('');
   const date=new Date(p.updated_at).toLocaleDateString('pt-BR',{timeZone:'America/Sao_Paulo'});
-  return result(200,page('/blog/'+p.slug+'/',p.title,p.summary,`<article><small>Pelissar Software · Atualizado em ${date}</small>${html}
+  return result(200,page('/blog/'+p.slug+'/',p.title,p.summary,`<article><small>EXE AI · Atualizado em ${date}</small>${html}
   <div class="resources compact"><a href="/planos/">Comparar planos de IA</a><a href="/ia-para-whatsapp/">IA para WhatsApp</a><a href="/blog/">Todos os artigos</a></div>${actions('a EXE AI')}</article>`,p));
  }catch{return result(503,'Página temporariamente indisponível. Tente novamente em alguns instantes.','text/plain')}
 }

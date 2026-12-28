@@ -32,7 +32,7 @@ const body=[
  section('const $=','async function request('),
  fixture,'function clearReferenceReads(){}\n',nav,
  section('async function chat(p,history,revision){','async function catalog(p,kind)'),
- "\ncontract={level:3,seats:5};me=demoIdentity;currentCompanyName='Empresa demonstrativa';assistantName='Assistente';assistantTitle='Atendimento';$('login').remove();$('shell').hidden=false;const start=new URLSearchParams(location.search).get('view');const route=demoViews.includes(start)?start:'dashboard';go(route,route==='chat'?'demo-t1':null,true);\n"
+ "\ncontract={level:3,seats:5};me=demoIdentity;currentCompanyName='Empresa demonstrativa';assistantName='EXE AI';assistantTitle='Atendimento';$('login').remove();$('shell').hidden=false;const start=new URLSearchParams(location.search).get('view');const route=demoViews.includes(start)?start:'dashboard';go(route,route==='chat'?'demo-t1':null,true);\n"
 ].join('\n');
 assert.ok(!/\bfetch\s*\(|\bXMLHttpRequest\b|\bWebSocket\b|\bEventSource\b|\.supabase\.co|sb_publishable_|\.netlify\/functions\//.test(body),'Network client leaked into isolated preview');
 assert.ok(!body.includes("token=d.access_token"),'Login code leaked');

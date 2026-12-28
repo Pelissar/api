@@ -43,3 +43,13 @@ test('Editorial pages use anonymous public data, escape markup and exclude draft
  assert.equal((await get('/blog/../')).statusCode,404);
  assert.equal((await handler({httpMethod:'POST',path:'/blog/'})).statusCode,405);
 });
+
+test('Generated EXE AI content uses product branding, with clear external processing disclosures',()=>{
+ for(const path of ['index.html','404.html','planos/index.html','demo.html','status/index.html',...segments.map(s=>s[0]+'/index.html')]){
+  const html=file(path);
+  assert.match(html,/EXE AI/);
+  assert.doesNotMatch(html,/openai|coexy|supabase|chatgpt/i,path);
+ }
+ assert.match(file('index.html'),/serviço externo de inteligência artificial/);
+ assert.match(file('index.html'),/Preferências de métricas/);
+});

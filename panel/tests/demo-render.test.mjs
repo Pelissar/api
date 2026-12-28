@@ -25,5 +25,6 @@ for(const name of ['dashboard','chat','crm','proposals','history']){
   const text=ids.get('content').text.trim();
   assert.doesNotMatch(text,/Não foi possível carregar|Carregando informações|is not defined/);
   assert.ok(text.length>50,text);
+  assert.doesNotMatch(text,/openai|coexy|supabase|chatgpt|netlify/i);
  });
 }

@@ -22,21 +22,21 @@
  const form=make('form'),field=make('input'),submit=make('button','Enviar');
  field.placeholder='Sua pergunta…';field.setAttribute('aria-label','Mensagem de suporte');field.maxLength=900;field.required=true;field.autocomplete='off';submit.type='submit';
  form.append(field,submit);
- const privacy=make('small','A IA e a gestão podem ler suas mensagens. Não envie senhas, códigos ou dados bancários. ','help-privacy');
+ const privacy=make('small','A equipe e um serviço externo de IA podem processar suas mensagens. Não envie senhas ou dados bancários. ','help-privacy');
  const policy=make('a','Privacidade');policy.href='/#dados';policy.onclick=()=>show(false);privacy.append(policy);
  panel.append(head,log,quick,info,actions,form,privacy);wrap.append(launch,panel);document.body.append(wrap);
  let session='',version=0,state='ia',timer,busy=false,attempt,seq=0,lastAction=Date.now();
  try{session=sessionStorage.getItem(key)||''}catch{}
  function bubble(label,text,kind){
   const item=make('div','','help-msg '+kind);item.append(make('strong',label));
-  const pieces=text.split(/(exeai\.com\.br\/[a-zA-Z0-9\/#-]*)/g);
+  const pieces=text.split(/(?:https:\/\/)?(exeai\.com\.br\/[a-zA-Z0-9\/#-]*)/g);
   for(const [i,piece] of pieces.entries()){
    if(i%2){const a=make('a',piece);a.href='https://'+piece;a.onclick=()=>show(false);item.append(a)}
    else item.append(document.createTextNode(piece))
   }
   log.append(item)
  }
- function greet(){log.replaceChildren();bubble('EXE AI','Olá! Posso explicar os planos, ajudar com o acesso ou chamar a equipe. Como posso ajudar?','ia')}
+ function greet(){log.replaceChildren();bubble('EXE AI','Olá! Posso ajudar com planos, implantação ou acesso ao painel. Qual é a sua dúvida?','ia')}
  function update(){
   status.textContent=({ia:'Assistente de IA',fila:'Aguardando equipe',equipe:'Atendimento com a equipe',encerrado:'Atendimento encerrado'})[state];
   form.hidden=state==='encerrado'||version>=100;restart.hidden=!form.hidden;person.hidden=state!=='ia'||form.hidden;

@@ -18,7 +18,7 @@
   if(started&&preference==='allow')gtag('event',name,{send_to:id,transport_type:'beacon'});
  }
  const panel=document.createElement('section');panel.className='prefs';panel.setAttribute('aria-label','Métricas opcionais');
- const info=document.createElement('p');info.textContent='Podemos usar o Google Analytics para medir visitas e cliques no site? A escolha é opcional. ';
+ const info=document.createElement('p');info.textContent='A EXE AI pode medir visitas e cliques para melhorar o site? Você pode mudar sua escolha a qualquer momento. ';
  const more=document.createElement('a');more.href='/#dados';more.textContent='Privacidade';info.append(more);panel.append(info);
  function button(parent,label,fn){const b=document.createElement('button');b.type='button';b.textContent=label;b.onclick=fn;parent.append(b);return b}
  function choose(value){

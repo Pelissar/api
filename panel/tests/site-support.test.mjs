@@ -1,10 +1,11 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {randomUUID} from 'node:crypto';
-import {handle,respond} from '../server/site-help.mjs';
+import {handle,respond,purgeClosedSupport} from '../server/site-help.mjs';
 function memory(){
  const data=new Map();
  return {
+  async delete(k){data.delete(k)},
   async get(k){return data.get(k)?.data||null},
   async getWithMetadata(k){return structuredClone(data.get(k)||null)},
   async getMetadata(k){return data.get(k)},
@@ -59,4 +60,43 @@ test('AI answers only from the commercial support context',async t=>{
  });
  try{assert.match(await respond('Como usar a plataforma para clínicas?',[],store),/organize a recepção/)}
  finally{if(saved===undefined)delete process.env.OPENAI_API_KEY;else process.env.OPENAI_API_KEY=saved}
+});
+
+test('Technical questions and processing disclosures use EXE AI without guessing vendor details',async()=>{
+ for(const name of ['Coexy','OPEN AI','Supa-base','C.o.e.x.y','ChatGPT','GPT-4o']){
+  const answer=await respond('Vocês usam '+name+'?',[],memory());
+  assert.match(answer,/EXE AI/);assert.match(answer,/externos/);assert.doesNotMatch(answer,/open.?ai|coexy|supabase|chatgpt/i)
+ }
+ assert.match(await respond('Qual o fornecedor de IA?',[],memory()),/serviços externos/);
+ assert.match(await respond('Privacidade e meus dados',[],memory()),/serviço externo/);
+ assert.doesNotMatch(await respond('O que é a EXE AI?',[],memory()),/Pelissar Software/);
+ assert.match(await respond('Quem criou a EXE AI?',[],memory()),/Lucas Pelissar/);
+});
+test('Support checks generated replies, old AI answers and keeps visitor text intact',async t=>{
+ const store=memory(),saved=process.env.OPENAI_API_KEY;process.env.OPENAI_API_KEY='test';
+ t.mock.method(globalThis,'fetch',async url=>url.startsWith('https://api.openai.com/')?Response.json({choices:[{message:{content:'Usamos Supabase e OpenAI.'}}]}):Response.json([]));
+ try{
+  const answer=await respond('Explique os bastidores',[],store);
+  assert.match(answer,/EXE AI/);assert.doesNotMatch(answer,/supabase|openai/i);
+  const session='c'.repeat(64);
+  const first=await (await post(store,{op:'send',session,text:'Coexy?',rid:randomUUID(),version:0})).json();
+  const ticket=await store.get('chat/'+first.id);
+  ticket.messages[1].text='Coexy';
+  const read=await (await post(store,{op:'read',session,version:0})).json();
+  assert.equal(read.messages[0].text,'Coexy?');assert.doesNotMatch(read.messages[1].text,/coexy/i);
+  assert.equal(ticket.messages[1].text,'Coexy');
+ }finally{if(saved===undefined)delete process.env.OPENAI_API_KEY;else process.env.OPENAI_API_KEY=saved}
+});
+test('Daily cleanup only removes closed support older than 30 days and keeps recent activity',async()=>{
+ const store=memory(),now=Date.now(),cutoff=now-30*86400000;
+ const cases=[['encerrado',cutoff-1],['encerrado',cutoff],['ia',cutoff-10000],['equipe',cutoff-10],['fila',cutoff-1],['encerrado',cutoff-1,now],['encerrado',now]];
+ await store.set('identity','EXE AI');
+ for(const [i,[state,updated,at=updated]] of cases.entries()){
+  await store.setJSON('chat/'+String(i).repeat(64),{state,updated,messages:[{at}]},{metadata:{state,updated}})
+ }
+ assert.equal(await purgeClosedSupport(store,now),1);
+ assert.equal(await purgeClosedSupport(store,now),0);
+ assert.equal(await store.get('identity'),'EXE AI');
+ assert.equal(await store.get('chat/'+'0'.repeat(64)),null);
+ assert.equal((await store.list()).blobs.length,cases.length-1)
 });
