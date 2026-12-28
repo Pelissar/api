@@ -3,6 +3,7 @@ import {epsonStep,pixMessage,copyMessage} from './epsondesk.mjs';
 import {processAttachment,attachmentKind,attachmentFallback} from './exe-multimedia.mjs';
 import {createWebResearch,publicQuery} from './exe-web-search.mjs';
 import {contextQuery} from './exe-context.mjs';
+import {resolveOryonCatalog} from './oryon-catalog.mjs';
 import {generateReply,quickReply} from './luiza-engine.mjs';
 import {fetchImage} from './wa-media.mjs';
 import {readChannels,sendText,safeReason,sendingEnabled} from './coexy-api.mjs';
@@ -91,14 +92,15 @@ export async function runQueue({env=process.env,fetcher=fetch,channels:providedC
    if(!answer){
     const topic=contextQuery({latest:[latestClient],history:hist});
     const recallQuery=topic.secondary.length?topic.secondary.join(' '):String(latestClient?.body||'');
-    const [profile,memory,quoteContext,imageInput]=await Promise.all([
+    const [profile,memory,quoteContext,imageInput,oryonCatalog]=await Promise.all([
      sales&&!attachment&&phone?list('exe_customers',{select:'full_name,person_type,company_name,trade_name,email,city,state,document,postal_code,address',tenant_id:'eq.'+j.tenant_id,phone:'eq.'+phone,limit:'1'}).then(rows=>rows[0]||null):Promise.resolve(null),
      attachment?[]:rpc('exe_recall_context',{p_thread:j.thread_id,p_tenant:j.tenant_id,p_query:recallQuery.slice(0,1600),p_exclude:hist.map(m=>m.id).filter(Boolean)}).catch(()=>[]),
      !sales||attachment?null:rpc('exe_quote_context',{p_thread:j.thread_id,p_tenant:j.tenant_id,p_source:j.source_id}).catch(()=>null),
-     !attachment&&prefs[0].media_analysis_enabled===true?recentImageInput(hist,t.wa_phone_number_id,channels,fetcher):Promise.resolve(null)
+     !attachment&&prefs[0].media_analysis_enabled===true?recentImageInput(hist,t.wa_phone_number_id,channels,fetcher):Promise.resolve(null),
+     sales&&!attachment?resolveOryonCatalog({tenantId:j.tenant_id,local:catalog,env,fetcher}):Promise.resolve({state:'disabled',catalog})
     ]);
     if(quoteContext?.id&&quoteContext.id!==proposals[0]?.id)throw Error('proposal_context_changed');
-    const replyOptions={attachment,proposalSent:j.proposal_sent===true&&quoteContext?.matches_current===true,customerProfile:attachment?null:profile,preferences:prefs[0],history:attachment?[latestClient]:hist,catalog,knowledge,memory,channel:'whatsapp',pendingSector:waiting?t.sector:null,proposalEnabled:sales&&!attachment,existingProposal:!attachment&&proposals[0]?{...proposals[0],multiple:proposals.length>1}:null,quoteContext,key,model:env.OPENAI_MODEL||'gpt-4o-mini',fetcher};
+    const replyOptions={attachment,proposalSent:j.proposal_sent===true&&quoteContext?.matches_current===true,customerProfile:attachment?null:profile,preferences:prefs[0],history:attachment?[latestClient]:hist,catalog:oryonCatalog.catalog,knowledge,catalogAvailability:oryonCatalog.state,memory,channel:'whatsapp',pendingSector:waiting?t.sector:null,proposalEnabled:sales&&!attachment,existingProposal:!attachment&&proposals[0]?{...proposals[0],multiple:proposals.length>1}:null,quoteContext,key,model:env.OPENAI_MODEL||'gpt-4o-mini',fetcher};
     try{answer=await generateReply({...replyOptions,imageInput})}catch(e){if(attachment){answer=attachmentFallback(waiting)}else if(!imageInput||!/^openai_http_(400|413|415|422)$/.test(String(e?.message)))throw e;else answer=await generateReply(replyOptions);}
    }
    body=answer.reply;handoff=answer.sector;proposal=answer.proposal;

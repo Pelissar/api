@@ -2,6 +2,8 @@
   base = "panel"
   command = "npm run build"
   publish = "public"
+  # Validation branch never deploys to Netlify.
+  ignore = 'if [ "$BRANCH" = "auditoria/oryon-exeai-validacao" ]; then exit 0; else exit 1; fi'
 
 [build.environment]
   # Public signature metadata and model name only; actual credentials remain scanned.

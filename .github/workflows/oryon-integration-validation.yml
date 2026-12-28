@@ -1,0 +1,26 @@
+name: EXE AI + ORYON validation
+on:
+  push:
+    branches: ["auditoria/oryon-exeai-validacao"]
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  validate:
+    if: github.ref == 'refs/heads/auditoria/oryon-exeai-validacao'
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - name: Validate adapter, queue and project regressions
+        working-directory: panel
+        env:
+          CI: "true"
+        run: |
+          node --check server/wa-worker.mjs
+          node --check server/oryon-catalog.mjs
+          node --test tests/oryon-catalog.test.mjs
+          npm run build
