@@ -8,6 +8,8 @@ const SECTORS=new Set(['SUPORTE','TECNICO','FINANCEIRO']);
 const ROLES=new Set(['admin','team','client']);
 const clean=(x,n)=>typeof x==='string'?x.trim().slice(0,n):'';
 const knownErrors={
+ EXE_IDENTITY_EXISTS:[409,'O CPF, CNPJ ou WhatsApp já pertence a uma empresa cadastrada. Abra a ficha existente.'],
+ EXE_IDENTITY_INVALID:[400,'Confira o CPF ou CNPJ, o nome legal e o WhatsApp com DDD.'],
  EXE_CHANNEL_EXISTS:[409,'Este número já está vinculado a uma empresa.'],
  EXE_ADMIN_EXISTS:[409,'Esta empresa já possui administrador. A recuperação de senha deve ser feita pelo próprio responsável.'],
  EXE_ADMIN_REQUIRED:[400,'Cadastre a empresa junto com o primeiro administrador.'],
@@ -73,7 +75,8 @@ export function createManagementHandler({env,fetcher=fetch}){
     if(!access.owner)throw new ManagementError(403,'Você não tem permissão para esta operação.');
     if(action==='list_companies')return respond(origin,200,{data:await rpc(action)});
     if(action==='create_company')throw new ManagementError(400,'Informe também os dados do primeiro administrador.');
-    const company={name:clean(data.name,120),slug:clean(data.slug,60).toLowerCase(),display_name:clean(data.display_name,100),email:clean(data.email,254).toLowerCase(),plan_id:data.plan_id||null,provision_id:data.provision_id};
+    const company={legal_name:clean(data.legal_name,120),tax_id:clean(data.tax_id,18),business_phone:clean(data.business_phone,22),name:clean(data.name,120),slug:clean(data.slug,60).toLowerCase(),display_name:clean(data.display_name,100),email:clean(data.email,254).toLowerCase(),plan_id:data.plan_id||null,provision_id:data.provision_id};
+    if(!company.legal_name||!/^([0-9]{11}|[0-9]{14})$/.test(company.tax_id.replace(/[.\/ -]/g,''))||! /^(55)?[1-9]\d{9,10}$/.test(company.business_phone.replace(/[()+ -]/g,'')))throw new ManagementError(400,'Informe o titular, CPF ou CNPJ e WhatsApp da empresa.');
     if(company.name.length<2||company.display_name.length<2||!/^[a-z0-9][a-z0-9-]{1,58}[a-z0-9]$/.test(company.slug)||!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(company.email)||!UUID.test(company.provision_id||'')||(company.plan_id&&!UUID.test(company.plan_id)))throw new ManagementError(400,'Informe empresa, identificador, nome e e-mail do administrador e plano válido.');
     if('password' in data)throw new ManagementError(400,'A senha é definida pelo responsável da empresa.');
     let prepared=await rpc('prepare_company',company);
@@ -115,13 +118,18 @@ export function createManagementHandler({env,fetcher=fetch}){
     const verifyChannel=async phone=>{
      let rows;try{rows=await readChannels(env.COEXY_API_KEY,fetcher)}catch{throw new ManagementError(503,'Não foi possível validar a conexão Coexy.')};
      const matches=rows.filter(c=>c.phone_number_id===phone&&c.status==='active'&&typeof c.channel_token==='string'&&c.channel_token.trim());
-     if(matches.length!==1)throw new ManagementError(400,'O número precisa estar ativo e confirmado na conta Coexy.');
+     if(matches.length!==1)throw new ManagementError(400,'O número precisa estar ativo e confirmado na conta vinculada.');
+     return matches[0];
     };
     if(action==='link_integration'){
      const phone=clean(data.phone_number_id,40);
      if(!/^\d{5,40}$/.test(phone)||data.confirmed!==true)throw new ManagementError(400,'Informe o Phone number ID e confirme a titularidade da empresa.');
-     await verifyChannel(phone);
-     return respond(origin,201,{data:await rpc(action,{...args,label,phone_number_id:phone,confirmed:true},true)});
+     const verified=await verifyChannel(phone);
+     const digits=v=>String(v||'').replace(/[^0-9]/g,'').replace(/^([0-9]{10,11})$/,'55$1');
+     const number=digits(data.display_phone);
+     const official=verified.display_phone_number||verified.display_phone||verified.phone_number;
+     if(!/^55[1-9][0-9]{9,10}$/.test(number)||(official&&digits(official)!==number))throw new ManagementError(400,'Confira o número do WhatsApp vinculado ao canal.');
+     return respond(origin,201,{data:await rpc(action,{...args,label,phone_number_id:phone,display_phone:number,confirmed:true},true)});
     }
     if(!UUID.test(data.id||'')||typeof data.enabled!=='boolean')throw new ManagementError(400,'Confira o canal selecionado.');
     const channel=(summary.channels||[]).find(c=>c.id===data.id);
@@ -196,3 +204,4 @@ export function createManagementHandler({env,fetcher=fetch}){
   }catch(e){return respond(origin,e instanceof ManagementError?e.status:503,{message:e instanceof ManagementError?e.message:'Operação não confirmada. Tente novamente no mesmo formulário.'})}
  };
 }
+

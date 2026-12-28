@@ -175,6 +175,7 @@ async function companiesPage(p){
  function companyEditor(){
   clear(editor);const b=box(editor,'Nova empresa','A empresa e o primeiro administrador são cadastrados juntos. O responsável recebe instruções para definir sua própria senha.');const f=add(b,'form',null,'formgrid');
   const name=field(f,'Nome da empresa','text','');name.required=true;name.maxLength=120;const slug=field(f,'Identificador interno','text','');slug.required=true;slug.maxLength=60;slug.pattern='[a-z0-9][a-z0-9-]{1,58}[a-z0-9]';
+  const identification=pixCompanyFields(f);
   let manual=false;slug.oninput=()=>manual=true;name.oninput=()=>{if(!manual)slug.value=companySlug(name.value)};
   const plan=select(f,'Plano contratado',[['','A definir'],...plans.filter(x=>x.active).map(x=>[x.id,x.name])],'',true);
   add(f,'h3','Primeiro administrador','wide');const admin=field(f,'Nome do administrador','text','');admin.required=true;admin.maxLength=100;
@@ -183,7 +184,7 @@ async function companiesPage(p){
   const buttons=add(f,'div',null,'actions wide');const save=add(buttons,'button','Cadastrar empresa e administrador','primary');save.type='submit';btn(buttons,'Cancelar',()=>clear(editor),'ghost');
   let provisionId=crypto.randomUUID(),lastIdentity='';
   f.onsubmit=async e=>{e.preventDefault();save.disabled=true;try{
-   const data={name:name.value.trim(),slug:slug.value.trim(),display_name:admin.value.trim(),email:email.value.trim().toLowerCase(),plan_id:plan.value||null};const identity=JSON.stringify(data);if(lastIdentity&&lastIdentity!==identity)provisionId=crypto.randomUUID();lastIdentity=identity;
+   const data={...identification(),name:name.value.trim(),slug:slug.value.trim(),display_name:admin.value.trim(),email:email.value.trim().toLowerCase(),plan_id:plan.value||null};const identity=JSON.stringify(data);if(lastIdentity&&lastIdentity!==identity)provisionId=crypto.randomUUID();lastIdentity=identity;
    const c=await managementApi('provision_company',{...data,provision_id:provisionId});if(!c?.id)throw Error('Cadastro não confirmado. Repita o envio neste formulário.');
    selectedCompany=c.id;await render();note(c.activation==='requested'?'Empresa e login cadastrados. A solicitação de primeiro acesso foi enviada ao serviço de e-mail.':'Empresa e login cadastrados. O envio de e-mail está pendente; o administrador pode solicitar o primeiro acesso no portal. Confira o serviço de e-mail.');
   }catch(e){note(error(e))}finally{save.disabled=false}};
@@ -266,11 +267,13 @@ async function integrationsPage(p){
     clear(editArea);const b=box(editArea,x?'Editar canal':'Vincular número','Confirme a autorização da empresa. Nenhuma chave é inserida ou exibida nesta tela.');
     const f=add(b,'form',null,'formgrid'),label=field(f,'Nome do canal','text',x?.label||'',true);label.required=true;label.maxLength=120;
     const phone=field(f,'Phone number ID (Meta)','text',x?.phone_number_id||'',true);phone.required=true;phone.pattern='[0-9]{5,40}';phone.maxLength=40;phone.readOnly=Boolean(x);
+    const number=x?null:field(f,'WhatsApp empresarial com DDD','tel','',true);
+    if(number){number.required=true;number.maxLength=22}
     const enabled=x?check(f,'Habilitar recebimento e envio neste canal',x.enabled):null;
     const confirmOwner=x?null:check(f,'Confirmo que este número pertence à empresa selecionada e que tenho autorização para vinculá-lo.',false);
     const actions=add(f,'div',null,'actions wide'),save=add(actions,'button',x?'Salvar canal':'Validar e vincular','primary');save.type='submit';btn(actions,'Cancelar',()=>clear(editArea),'ghost');
     f.onsubmit=async e=>{e.preventDefault();if(run!==ticket||company.value!==id)return;if(!x&&!confirmOwner.checked){note('Confirme a autorização do número.');return;}save.disabled=true;try{
-     const payload=x?{tenant_id:id,id:x.id,label:label.value.trim(),enabled:enabled.checked}:{tenant_id:id,label:label.value.trim(),phone_number_id:phone.value.trim(),confirmed:true};
+     const payload=x?{tenant_id:id,id:x.id,label:label.value.trim(),enabled:enabled.checked}:{tenant_id:id,label:label.value.trim(),phone_number_id:phone.value.trim(),display_phone:number.value.trim(),confirmed:true};
      await managementApi(x?'update_integration':'link_integration',payload);await show();note(x?'Canal atualizado.':'Número validado e vinculado; habilite após conferir o webhook.');
     }catch(err){note(error(err))}finally{save.disabled=false}};editArea.scrollIntoView({behavior:'smooth',block:'start'});
    }

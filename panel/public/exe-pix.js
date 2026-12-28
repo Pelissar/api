@@ -1,10 +1,36 @@
 'use strict';
+function pixCompanyFields(f){
+ const legal=field(f,'Nome civil completo ou razão social','text','',true);
+ const tax=field(f,'CPF ou CNPJ cadastrado','text','');
+ const phone=field(f,'WhatsApp empresarial com DDD','tel','');
+ legal.maxLength=120;tax.maxLength=18;phone.maxLength=22;
+ for(const el of [legal,tax,phone]){el.required=true;el.autocomplete='off'}
+ add(f,'p','Confira os documentos antes de continuar. O CPF ou CNPJ e o WhatsApp ficarão vinculados a uma única empresa, mesmo se o login mudar.','sub wide');
+ return ()=>({legal_name:legal.value.trim(),tax_id:tax.value.trim(),business_phone:phone.value.trim()});
+}
+async function pixImage(input){
+ const file=input.files?.[0];
+ if(!file||!['image/jpeg','image/png','image/webp'].includes(file.type)||file.size>8388608)throw Error('Escolha uma imagem JPG, PNG ou WebP de até 8 MB.');
+ const image=await createImageBitmap(file).catch(()=>null);
+ if(!image)throw Error('Não foi possível ler a imagem. Escolha outra foto.');
+ try{
+  const scale=Math.min(1,1800/Math.max(image.width,image.height));
+  const canvas=document.createElement('canvas');
+  canvas.width=Math.round(image.width*scale);canvas.height=Math.round(image.height*scale);
+  const ctx=canvas.getContext('2d');ctx.fillStyle='#fff';ctx.fillRect(0,0,canvas.width,canvas.height);ctx.drawImage(image,0,0,canvas.width,canvas.height);
+  for(const quality of [.9,.78,.65]){
+   const bytes=canvas.toDataURL('image/jpeg',quality).split(',')[1];
+   if(bytes?.length>=1368&&bytes.length<=1048576)return bytes;
+  }
+  throw Error('Envie uma foto legível, com o documento centralizado e sem fundo desnecessário.');
+ }finally{image.close()}
+}
 // Management only reviews a tenant-submitted, immutable payment destination.
 async function pixPanel(parent,tenant,management){
  const card=box(parent,'Pix para vendas digitais',management?'Somente o administrador da empresa pode cadastrar a chave. Confira os dados antes de autorizar o recebimento.':'Cadastre uma chave vinculada ao titular do CPF ou CNPJ da empresa. A Gestão do EXE AI confere o cadastro antes de liberar os pagamentos.');
  const area=add(card,'div'), notice=add(card,'p',null,'notice');
  notice.setAttribute('role','status');
- const message={stale:'O registro mudou. Abra o cadastro novamente.',doc:'Confira o tipo e os dígitos do CPF ou CNPJ.',identity:'Confira o nome completo, titular, banco e cidade sem acentos.',verify:'Confira a titularidade e as autorizações do cadastro.',evp:'Confira as duas chaves aleatórias, incluindo os hífens.',in_use:'Chave indisponível para aprovação. Revise o cadastro.'};
+ const message={ownership:'O titular ou documento não corresponde ao cadastro da empresa. Contas de terceiros são proibidas.',photos:'Envie duas fotos diferentes e legíveis.',unregistered:'Solicite a validação do cadastro à Gestão.',stale:'O registro mudou. Abra o cadastro novamente.',doc:'Confira o tipo e os dígitos do CPF ou CNPJ.',identity:'Confira o nome completo, titular, banco e cidade sem acentos.',verify:'Confira a titularidade e as autorizações do cadastro.',evp:'Confira as duas chaves aleatórias, incluindo os hífens.',in_use:'Documento, número ou chave já vinculados. Confira a ficha da empresa.'};
  let current,busy=false;
  async function send(action,data={}){
   if(busy)return;
@@ -13,7 +39,7 @@ async function pixPanel(parent,tenant,management){
    const row=await rpc('exe_pix_registry',{p_tenant:tenant,p_action:action,p_data:{...data,revision:current?.revision??null}});
    if(!row||row.error)throw Error(message[row?.error]||'Não foi possível confirmar a operação.');
    current=row;draw();
-   notice.textContent=({read:'',approve:'Chave autorizada.',block:'Chave suspensa. Para permitir outra chave, remova a atual.',remove:'Cadastro cancelado. A empresa já pode enviar uma nova chave.',request:'Cadastro pendente de conferência.'})[action];
+   notice.textContent=({read:'',identify:'Titular vinculado.',change:'Pedido de troca enviado.',resubmit:'Documentos reenviados.',reject_change:'Troca recusada.',approve:'Chave autorizada.',block:'Chave suspensa. Para permitir outra chave, remova a atual.',remove:'Cadastro cancelado. A empresa já pode enviar uma nova chave.',request:'Cadastro pendente de conferência.'})[action];
   }catch(e){notice.textContent=e.message||'Tente novamente.'}
   finally{busy=false}
  }
@@ -22,7 +48,7 @@ async function pixPanel(parent,tenant,management){
  }
  function submit(form,label,fn){
   const b=add(form,'button',label,'primary wide');b.type='submit';
-  form.onsubmit=async e=>{e.preventDefault();b.disabled=true;try{await fn()}finally{b.disabled=false}};
+  form.onsubmit=async e=>{e.preventDefault();b.disabled=true;try{await fn()}catch(err){notice.textContent=err.message}finally{b.disabled=false}};
  }
  function editor(){
   const f=add(area,'form',null,'formgrid');
@@ -44,33 +70,100 @@ async function pixPanel(parent,tenant,management){
   mode.onchange();
   const verified=check(f,'Conferi no banco que a chave pertence ao titular informado. Depois do envio, somente a Gestão poderá cancelar este cadastro.',false);
   verified.required=true;
-  submit(f,'Solicitar aprovação',()=>send('request',{
+  const photos=documents(f);
+  submit(f,'Solicitar aprovação',async()=>send('request',{...await photos(),
    kind:kind.value,legal:legal.value,doc:doc.value,holder:holder.value,bank:bank.value,city:city.value.normalize('NFD').replace(/[\u0300-\u036f]/g,''),
    key_kind:mode.value,verified:verified.checked,...(mode.value==='evp'?{key:key.value,confirm_key:again.value}:{share_doc:share.checked})
   }));
+ }
+ function documents(f){
+  add(f,'h3','Comprovação de titularidade','wide');
+  add(f,'p','Envie duas imagens legíveis, em JPG, PNG ou WebP de até 8 MB cada. O nome e o CPF ou CNPJ devem coincidir nos dois documentos. Oculte saldos e movimentações. Nunca envie senhas.','sub wide');
+  const photo=label=>{const el=field(f,label,'file','',true);el.required=true;el.accept='image/jpeg,image/png,image/webp';return el};
+  const identity=photo('Documento do titular ou comprovante de inscrição da empresa');
+  const bank=photo('Comprovante bancário com titular, CPF ou CNPJ, banco e chave Pix');
+  add(f,'p','A Gestão confere as imagens em área privada. Elas serão excluídas ao concluir a análise ou na limpeza diária após 14 dias.','sub wide');
+  return async()=>({identity_photo:await pixImage(identity),bank_photo:await pixImage(bank)});
+ }
+ function client(r){
+  const key=add(area,'div',null,'pix-value');
+  const masked=r.key_kind==='evp'?'•••• '+r.key_suffix:r.kind+' •••• '+r.suffix;
+  key.textContent=masked;
+  const actions=add(area,'div',null,'actions');
+  let timer;
+  const hide=()=>{clearTimeout(timer);key.textContent=masked;toggle.textContent='Mostrar chave'};
+  const toggle=btn(actions,'Mostrar chave',async()=>{
+   if(key.textContent!==masked)return hide();
+   toggle.disabled=true;
+   try{
+    const data=await rpc('exe_pix_registry',{p_tenant:tenant,p_action:'reveal',p_data:{revision:r.revision}});
+    if(!data?.key)throw Error();
+    if(!key.isConnected)return;
+    key.textContent=data.key;toggle.textContent='Ocultar chave';timer=setTimeout(hide,30000);
+   }catch{notice.textContent='Não foi possível consultar a chave. Atualize a página.'}
+   finally{toggle.disabled=false}
+  },'secondary');
+  if(r.ticket){add(area,'p',r.changing?'Troca em análise. A chave permanece cadastrada até a Gestão autorizar a remoção.':'Documentos enviados para análise.','notice');return}
+  if(r.state==='pending')add(area,'p','Envie novamente os documentos para concluir a análise.','notice');
+  else add(area,'p','Somente a Gestão pode remover a chave atual. Para solicitar a troca, comprove a titularidade da conta atual. Depois da remoção, cadastre a nova chave do mesmo titular e aguarde a aprovação.','sub');
+  const action=r.state==='pending'?'resubmit':'change';
+  const open=btn(area,action==='change'?'Solicitar troca da chave':'Reenviar documentos',()=>{
+   open.hidden=true;
+   const f=add(area,'form',null,'formgrid'),photos=documents(f);
+   submit(f,'Enviar para análise',async()=>send(action,await photos()));
+   btn(f,'Cancelar',()=>{f.remove();open.hidden=false},'ghost');
+  },'secondary');
+ }
+ function review(r){
+  const pending=r.state==='pending';
+  if(r.ticket){
+   const open=btn(area,'Conferir documentos',async()=>{
+    open.disabled=true;
+    try{
+     const proof=await rpc('exe_pix_registry',{p_tenant:tenant,p_action:'evidence',p_data:{revision:r.revision,ticket:r.ticket}});
+     if(!proof?.identity||!proof.bank)throw Error();
+     const f=add(area,'form',null,'formgrid');
+     for(const [name,photo] of [['Documento do titular ou empresa',proof.identity],['Comprovante bancário',proof.bank]]){
+      const image=add(f,'img',null,'pix-proof wide');image.alt=name;image.src='data:image/jpeg;base64,'+photo;
+     }
+     add(f,'p','Compare os documentos com a ficha da empresa e confira no banco o titular da chave. Em caso de divergência, recuse o pedido.','wide');
+     const legal=input(f,'Nome ou razão social do documento'),doc=input(f,'CPF ou CNPJ do documento',18),bank=input(f,'CPF ou CNPJ do comprovante bancário',18);
+     const verified=check(f,'Conferi a autenticidade dos documentos e confirmei que o titular, o banco e a chave correspondem ao cadastro.',false);verified.required=true;
+     submit(f,pending?'Autorizar Pix':'Autorizar troca e remover chave atual',()=>{
+      if(!pending&&!confirm('Remover a chave atual da EXE AI e interromper cobranças até a nova aprovação?'))return;
+      return send(pending?'approve':'remove',{ticket:r.ticket,verified:verified.checked,checked_name:legal.value,checked_doc:doc.value,checked_bank_doc:bank.value,confirmed:!pending});
+     });
+     btn(f,'Fechar documentos',()=>{f.remove();open.disabled=false},'ghost');
+    }catch{notice.textContent='Documentos indisponíveis. Atualize a ficha.';open.disabled=false}
+   },'primary');
+  }else add(area,'p',pending?'Autorizar Pix exige o reenvio dos documentos pelo administrador.':'Para remover a chave, aguarde o pedido de troca com os documentos do administrador.','sub');
+  const controls=add(area,'div',null,'actions');
+  if(r.state==='approved')btn(controls,'Suspender chave',()=>{if(confirm('Suspender os recebimentos desta empresa?'))void send('block')},'ghost');
+  if(pending)btn(controls,'Cancelar solicitação',()=>{if(confirm('Recusar o cadastro pendente e apagar os documentos?'))void send('remove',{confirmed:true})},'secondary');
+  if(r.changing)btn(controls,'Recusar troca',()=>{if(confirm('Recusar a troca e manter a chave atual?'))void send('reject_change',{ticket:r.ticket})},'secondary');
  }
  function draw(){
   clear(area);
   const r=current;
   if(r.state==='empty'){
-   if(management||r.can_request===false)add(area,'p','Sem chave Pix. Aguardando cadastro pelo administrador da empresa.','notice');
+   if(r.registered===false){
+    if(management){
+     const f=add(area,'form',null,'formgrid'),read=pixCompanyFields(f);
+     submit(f,'Vincular titular à empresa',()=>{const x=read();return send('identify',{doc:x.tax_id,legal:x.legal_name,business_phone:x.business_phone})});
+    }else add(area,'p','Solicite à Gestão a validação dos dados da empresa antes de cadastrar o Pix.','notice');
+   }else if(management)add(area,'p','Aguardando o cadastro da chave pelo administrador da empresa.','notice');
+   else if(r.can_request===false)add(area,'p','Seu plano atual não inclui o cadastro para cobranças Pix. Consulte Meu plano.','notice');
    else editor();
    return;
   }
-  add(area,'p',({pending:'Aguardando conferência',approved:'Chave aprovada',blocked:'Chave suspensa'})[r.state],'notice');
-  add(area,'p',[r.legal,r.bank,r.kind+' '+(r.doc||'•••• '+r.suffix),r.city].join(' · '));
-  add(area,'p',r.key_kind==='evp'?'Chave aleatória · '+(r.review_key||'•••• '+r.key_suffix):'Chave Pix · '+r.kind+' do titular');
-  if(!management){add(area,'p','Para trocar ou cancelar a chave, solicite a remoção à Gestão do EXE AI. Depois, cadastre a nova chave aqui.');return}
-  if(r.state==='pending'){
-   const f=add(area,'form',null,'formgrid');
-   const verified=check(f,'Conferi o nome, o documento e a titularidade da chave com os dados bancários e o cadastro da empresa.',false);verified.required=true;
-   submit(f,'Autorizar Pix',()=>send('approve',{verified:verified.checked}));
+  add(area,'p',r.changing?'Troca solicitada · '+(r.state==='blocked'?'Chave suspensa':'Chave ativa'):({pending:'Aguardando conferência',approved:'Chave aprovada',blocked:'Chave suspensa'})[r.state],'notice');
+  const grid=add(area,'div',null,'pix-grid');
+  for(const [label,value] of [['Banco',r.bank],['Titular',r.legal],[r.kind,r.doc||'•••• '+r.suffix],['Tipo de chave',r.key_kind==='evp'?'Aleatória':r.kind]]){
+   const cell=add(grid,'div');add(cell,'small',label);add(cell,'strong',value);
   }
-  const controls=add(area,'div',null,'actions');
-  if(r.state==='approved')btn(controls,'Suspender chave',()=>{if(confirm('Suspender o Pix desta empresa? A chave permanece bloqueada até ser removida.'))void send('block')},'ghost');
-  btn(controls,r.state==='pending'?'Cancelar solicitação':'Remover chave e liberar novo cadastro',()=>{
-   if(confirm('Remover a chave de '+r.legal+' do EXE AI? Novas cobranças ficarão bloqueadas até a empresa cadastrar outra chave e a Gestão aprová-la. Esta ação não cancela a chave no banco.'))void send('remove',{confirmed:true});
-  },'secondary');
+  if(!management)return client(r);
+  if(r.review_key)add(area,'div',r.review_key,'pix-value');
+  review(r);
  }
  await send('read');
 }
@@ -169,3 +262,4 @@ async function edOrderPanel(parent,t,refresh,onReported){
   };
  }catch{if(section.isConnected)add(section,'p','Não foi possível consultar o pedido.','sub')}
 }
+

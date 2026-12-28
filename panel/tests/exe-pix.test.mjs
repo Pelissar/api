@@ -111,7 +111,9 @@ test('initial request, masked company view and management-only approval controls
   assert.doesNotMatch(await view(false,state),/Cancelar solicitação|Suspender chave|Remover chave|Solicitar aprovação/);
  }
  assert.match(await view(true,'pending'),/Cancelar solicitação/);
- assert.match(await view(true,'blocked'),/Remover chave e liberar novo cadastro/);
+ assert.match(await view(true,'blocked'),/aguarde o pedido de troca/);
+ assert.match(await view(false,'approved'),/Mostrar chave.*Solicitar troca da chave/);
+ assert.match(editor,/Documento do titular.*Comprovante bancário/);
  const masked=await view(false,'approved');assert.ok(!masked.includes(pix.key));assert.doesNotMatch(masked,/Autorizar Pix|Substituir cadastro/);
  assert.match(await view(true,'pending'),/Autorizar Pix/);
  assert.match(await view(true,'approved'),/Suspender chave/);
@@ -155,3 +157,4 @@ test('resend after key rotation preserves the model and price and requires fresh
   assert.notEqual((await step('confirmo',{...a.step,same_key:false})).step.stage,'issued');
  }
 });
+

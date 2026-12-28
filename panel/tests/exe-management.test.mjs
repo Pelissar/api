@@ -4,7 +4,7 @@ import {createManagementHandler} from '../server/exe-management.mjs';
 const owner='00000000-0000-4000-8000-000000000001',uid='00000000-0000-4000-8000-000000000002',pid='00000000-0000-4000-8000-000000000003',tenant='00000000-0000-4000-8000-000000000004';
 const env={SUPABASE_URL:'https://db.example.invalid',SUPABASE_ANON_KEY:'mock-public',SUPABASE_SERVICE_ROLE_KEY:'mock-service'};
 const req=(action,data={},auth='Bearer '+'x'.repeat(100),origin='https://pelissaria.netlify.app')=>new Request('https://test.invalid',{method:'POST',headers:{origin,authorization:auth,'content-type':'application/json'},body:JSON.stringify({action,data,actor:uid})});
-const company={name:'Empresa Teste',slug:'empresa-teste',display_name:'Admin Teste',email:'new@example.invalid',plan_id:null,provision_id:pid};
+const company={legal_name:'Empresa Teste',tax_id:'11222333000181',business_phone:'11900000000',name:'Empresa Teste',slug:'empresa-teste',display_name:'Admin Teste',email:'new@example.invalid',plan_id:null,provision_id:pid};
 test('unauthenticated and foreign origins cannot reach Auth admin',async()=>{let hits=0;const h=createManagementHandler({env,fetcher:async()=>{hits++;return Response.json({})}});assert.equal((await h(req('provision_company',company,''))).status,401);assert.equal((await h(req('provision_company',company,'Bearer '+'x'.repeat(100),'https://evil.invalid'))).status,403);assert.equal(hits,0)});
 test('tenant cannot create company or access other tenant',async()=>{let hits=0;const h=createManagementHandler({env,fetcher:async(url,opts)=>{hits++;if(url.endsWith('/auth/v1/user'))return Response.json({id:owner});assert.equal(JSON.parse(opts.body).p_action,'access');return Response.json({owner:false,admin:true,tenant_id:'a'})}});assert.equal((await h(req('provision_company',company))).status,403);assert.equal((await h(req('list_users',{tenant_id:'b'}))).status,403);assert.equal(hits,4)});
 test('company plus first administrator provisioned together with unrevealed random password',async()=>{const seq=[];let generated;const h=createManagementHandler({env,fetcher:async(url,opts)=>{
@@ -80,3 +80,4 @@ test('admin can update only own profile name through actor-bound RPC',async()=>{
  }});
  assert.equal((await h(req('profile_name',{tenant_id:tenant,user_id:uid,display_name:'Novo nome'}))).status,200);
 });
+
