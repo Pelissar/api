@@ -36,5 +36,52 @@ test('live data is never cached',async()=>{const h=harness(),jobs=[];for(const [
 test('failed read not retained',async()=>{const h=harness(),a=h.c.list('luiza_sectors',params);h.queue[0].reject(Error('offline'));await assert.rejects(a,/offline/);const b=h.c.list('luiza_sectors',params);assert.equal(h.calls.length,2);h.resolve(1,[]);await b});
 test('parallel sector counts and independent failures',async()=>{const h=harness(),pending=[],metrics=[];Object.assign(h.c,{add:(p,t,v,k)=>{const n={textContent:v,append(){}};if(k==='metric')metrics.push(n);return n},icon:()=>({}),count:(t,filters)=>{const d=defer();pending.push({filters,...d});return d.promise}});const a=h.c.sectors({});h.resolve(0,[{code:'A'},{code:'B'},{code:'C'}]);await settle();assert.equal(pending.length,3);pending[0].resolve(9);pending[1].reject(Error('offline'));pending[2].resolve(2);await a;assert.deepEqual(metrics.map(x=>x.textContent),['9','—','2']);assert.ok(pending.every(x=>x.filters.tenant_id==='eq.a'))});
 test('stale sector count ignored',async()=>{const h=harness(),pending=[],metrics=[];Object.assign(h.c,{add:(p,t,v,k)=>{const n={textContent:v,append(){}};if(k==='metric')metrics.push(n);return n},icon:()=>({}),count:()=>{const d=defer();pending.push(d);return d.promise}});const a=h.c.sectors({});h.resolve(0,[{code:'A'}]);await settle();h.c.rev++;pending[0].resolve(5);await a;assert.equal(metrics[0].textContent,'…')});
-test('writes invalidate reads during and after',async()=>{const h=harness();let finish;Object.assign(h.c,{URL:'https://example.invalid',KEY:'test-key',AbortSignal,fetch:()=>new Promise(r=>{finish=r}),logout(){}});const a=h.c.list('luiza_sectors',params);h.resolve(0,[]);await a;vm.runInContext(requestSource.replace('async function request(','async function realRequest('),h.c);const mutation=h.c.realRequest('/rest/v1/luiza_sectors',{method:'PATCH'}),b=h.c.list('luiza_sectors',params),c=h.c.list('luiza_sectors',params);assert.equal(h.calls.length,3);h.resolve(1,[]);h.resolve(2,[]);await Promise.all([b,c]);finish({status:200,ok:true});await mutation;const d=h.c.list('luiza_sectors',params);assert.equal(h.calls.length,4);h.resolve(3,[]);await d});
-test('old 401 cannot log out new session',async()=>{const h=harness();let finish,logouts=0;Object.assign(h.c,{URL:'https://example.invalid',KEY:'test-key',AbortSignal,fetch:()=>new Promise(r=>{finish=r}),logout:()=>logouts++});vm.runInContext(requestSource.replace('async function request(','async function realRequest('),h.c);const a=h.c.realRequest('/rest/v1/luiza_sectors');h.c.token='token-new';finish({status:401,ok:false});await assert.rejects(a,/Sessão expirada/);assert.equal(logouts,0)});
+test('writes invalidate reads during and after',async()=>{const h=harness();let finish;Object.assign(h.c,{API_BASE:'https://example.invalid',KEY:'test-key',AbortSignal,fetch:()=>new Promise(r=>{finish=r}),logout(){}});const a=h.c.list('luiza_sectors',params);h.resolve(0,[]);await a;vm.runInContext(requestSource.replace('async function request(','async function realRequest('),h.c);const mutation=h.c.realRequest('/rest/v1/luiza_sectors',{method:'PATCH'}),b=h.c.list('luiza_sectors',params),c=h.c.list('luiza_sectors',params);assert.equal(h.calls.length,3);h.resolve(1,[]);h.resolve(2,[]);await Promise.all([b,c]);finish({status:200,ok:true});await mutation;const d=h.c.list('luiza_sectors',params);assert.equal(h.calls.length,4);h.resolve(3,[]);await d});
+test('old 401 cannot log out new session',async()=>{const h=harness();let finish,logouts=0;Object.assign(h.c,{API_BASE:'https://example.invalid',KEY:'test-key',AbortSignal,fetch:()=>new Promise(r=>{finish=r}),logout:()=>logouts++});vm.runInContext(requestSource.replace('async function request(','async function realRequest('),h.c);const a=h.c.realRequest('/rest/v1/luiza_sectors');h.c.token='token-new';finish({status:401,ok:false});await assert.rejects(a,/Sessão expirada/);assert.equal(logouts,0)});
+
+
+const ownerSource=fs.readFileSync('public/gestao.js','utf8');
+function snapshotContext(){
+ const c=vm.createContext({structuredClone,token:'first',Date:{now:()=>c.now},now:0});
+ vm.runInContext(ownerSource.slice(ownerSource.indexOf('const snapshots='),ownerSource.indexOf('async function request(')),c);
+ return c;
+}
+test('Management returns isolated copies, expires and invalidates on changes',async()=>{
+ const c=snapshotContext();let calls=0;const load=async()=>[{n:++calls}];
+ const a=await c.snapshot('plans',load);a[0].n=100;
+ assert.equal((await c.snapshot('plans',load))[0].n,1);
+ c.now=10001;assert.equal((await c.snapshot('plans',load))[0].n,2);
+ await c.changed(async()=>{});assert.equal((await c.snapshot('plans',load))[0].n,3);
+ c.token='next';assert.equal((await c.snapshot('plans',load))[0].n,4)
+});
+test('Management rejects a late response from the previous login',async()=>{
+ const c=snapshotContext(),d=defer(),pending=c.snapshot('companies',()=>d.promise);
+ c.token='next';d.resolve([]);await assert.rejects(pending,/Sessão alterada/)
+});
+test('One dashboard RPC for all five cards, with tenant-scoped fallback on error',async()=>{
+ for(const fail of [false,true]){
+  const h=dash();let calls=0;
+  h.c.dashboardCounts=async()=>{calls++;if(fail)throw Error('offline');return [9,2,3,1,4,3,5]};
+  const done=h.run();await settle();assert.equal(calls,1);assert.equal(h.requests.length,fail?6:1);
+  h.requests[0].resolve([]);h.requests.slice(1).forEach(r=>r.resolve(1));await done;
+  assert.equal(h.metrics()[0].textContent,fail?'1':'9')
+ }
+});
+test('Realtime keeps a fallback, coalesces invalidations, ignores other tenants and closes cleanly',()=>{
+ let socket,updates=0;const timers=new Map(),listeners=new Map();
+ class Socket{constructor(){socket=this;this.readyState=1}send(data){this.last=JSON.parse(data)}close(){this.onclose()}}
+ const events={addEventListener:(k,f)=>listeners.set(k,f),removeEventListener:k=>listeners.delete(k)};
+ const c=vm.createContext({WebSocket:Socket,me:{tenant_id:'tenant-a'},API_BASE:'https://example.invalid',KEY:'test',token:'local',document:events,window:events,
+ setTimeout:(fn,n)=>{timers.set(fn,n);return fn},clearTimeout:k=>timers.delete(k),setInterval:()=>1,clearInterval(){}});
+ vm.runInContext(source.slice(source.indexOf('function watchInbox('),source.indexOf('async function dashboardCounts(')),c);
+ const stop=c.watchInbox(()=>updates++);socket.onopen();
+ assert.equal(socket.last.payload.config.postgres_changes[0].filter,'tenant_id=eq.tenant-a');
+ const emit=(event,payload)=>socket.onmessage({data:JSON.stringify({topic:'realtime:inbox',event,payload})});
+ assert.ok([...timers.values()].includes(5000));
+ emit('system',{extension:'postgres_changes',status:'ok'});assert.ok([...timers.values()].includes(30000));
+ const change=id=>emit('postgres_changes',{data:{record:{tenant_id:id}}});
+ change('tenant-b');assert.ok(![...timers.values()].includes(190));
+ change('tenant-a');change('tenant-a');
+ for(const [fn,n] of timers)if(n===190){timers.delete(fn);fn()}
+ assert.equal(updates,1);stop();assert.equal(timers.size,0);assert.equal(listeners.size,0)
+});

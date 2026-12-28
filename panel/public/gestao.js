@@ -59,32 +59,70 @@ const cell=(r,v)=>add(r,'td',v);
 function error(e){return e?.message||'Não foi possível concluir a operação.'}
 function note(t){$('notice').textContent=t||''}
 
-async function request(path,opts={}){if(!token)throw Error('Entre novamente.');const h={apikey:KEY,Authorization:'Bearer '+token,Accept:'application/json',...(opts.headers||{})};if(opts.body)h['Content-Type']='application/json';const r=await fetch(URL+path,{...opts,headers:h,signal:AbortSignal.timeout(15000)});if(r.status===401){logout();throw Error('Sessão expirada. Entre novamente.')}if(!r.ok){let body;try{body=await r.json()}catch{};const msg=body?.code==='23505'?'Já existe um registro com estes dados.':body?.code==='23503'?'Conta ou cadastro relacionado não encontrado.':body?.code==='42501'?'Ação não permitida para sua conta ou para o responsável atual da conversa.':'Não foi possível concluir ('+r.status+').';throw Error(msg)}return r}
-async function list(t,params){return (await request('/rest/v1/'+t+'?'+qp(params))).json()}
+// Session-only snapshots for short return visits. Never cache access checks or user records.
+const snapshots=new Map();
+let cacheVersion=0,writing=0;
+function invalidate(){snapshots.clear();cacheVersion++}
+async function changed(work){
+ invalidate();writing++;
+ try{return await work()}finally{writing--;invalidate()}
+}
+async function snapshot(key,load){
+ const session=token,version=cacheVersion;
+ if(!session||writing)return load();
+ let entry=snapshots.get(key);
+ if(!entry||entry.session!==session||Date.now()>=entry.until){
+  entry={session,until:Infinity};
+  snapshots.set(key,entry);
+  entry.job=load().then(data=>{entry.until=Date.now()+10000;return data}).catch(error=>{
+   if(snapshots.get(key)===entry)snapshots.delete(key);
+   throw error;
+  });
+ }
+ const value=await entry.job;
+ if(session!==token)throw Error('Sessão alterada.');
+ if(version!==cacheVersion)return load();
+ return structuredClone(value);
+}
+async function request(path,opts={}){if(!token)throw Error('Entre novamente.');const session=token,h={apikey:KEY,Authorization:'Bearer '+session,Accept:'application/json',...(opts.headers||{})};if(opts.body)h['Content-Type']='application/json';const r=await fetch(URL+path,{...opts,headers:h,signal:AbortSignal.timeout(15000)});if(session!==token)throw Error('Sessão alterada.');if(r.status===401){logout();throw Error('Sessão expirada. Entre novamente.')}if(!r.ok){let body;try{body=await r.json()}catch{};const msg=body?.code==='23505'?'Já existe um registro com estes dados.':body?.code==='23503'?'Conta ou cadastro relacionado não encontrado.':body?.code==='42501'?'Ação não permitida para sua conta ou para o responsável atual da conversa.':'Não foi possível concluir ('+r.status+').';throw Error(msg)}return r}
+async function list(t,params){
+ const path='/rest/v1/'+t+'?'+qp(params),load=async()=> (await request(path)).json();
+ return ['exe_plans','exe_company_plans','exe_platform_costs'].includes(t)?snapshot(path,load):load()
+}
 async function count(t,params={}){const r=await request('/rest/v1/'+t+'?'+qp({select:'id',limit:'1',...params}),{headers:{Prefer:'count=exact'}});const n=r.headers.get('content-range')?.split('/').pop();if(n===undefined||n==='*')throw Error('Contagem não disponível.');return Number(n)}
-async function rpc(name,body){return (await request('/rest/v1/rpc/'+name,{method:'POST',body:JSON.stringify(body)})).json().catch(()=>null)}
-async function write(t,method,filters,body){const res=await request('/rest/v1/'+t+(filters?'?'+qp(filters):''),{method,headers:{Prefer:'return=representation'},body:JSON.stringify(body)});const rows=await res.json();if(!Array.isArray(rows)||rows.length!==1)throw Error('Alteração não confirmada.');return rows[0]}
+async function rpc(name,body){const run=async()=> (await request('/rest/v1/rpc/'+name,{method:'POST',body:JSON.stringify(body)})).json().catch(()=>null);return body.action==='queue'?run():changed(run)}
+function write(...args){return changed(()=>saveRows(...args))}
+async function saveRows(t,method,filters,body){const res=await request('/rest/v1/'+t+(filters?'?'+qp(filters):''),{method,headers:{Prefer:'return=representation'},body:JSON.stringify(body)});const rows=await res.json();if(!Array.isArray(rows)||rows.length!==1)throw Error('Alteração não confirmada.');return rows[0]}
 
-async function managementApi(action,data={}){
+function managementApi(action,data={}){
+ const run=()=>callManagement(action,data);
+ if(action==='list_companies')return snapshot(action,run);
+ return action==='access'||action.startsWith('list_')||action==='integration_diagnose'?run():changed(run);
+}
+async function callManagement(action,data={}){
  const session=token;if(!session)throw Error('Entre novamente.');
  const r=await fetch(URL+'/functions/v1/exe-management',{method:'POST',headers:{apikey:KEY,Authorization:'Bearer '+session,'Content-Type':'application/json'},body:JSON.stringify({action,data}),cache:'no-store',signal:AbortSignal.timeout(40000)});
- const x=await r.json().catch(()=>({}));if(!r.ok)throw Error(x.message||'Não foi possível concluir ('+r.status+').');return x.data
+ const x=await r.json().catch(()=>({}));if(token!==session)throw Error('Sessão alterada.');if(!r.ok)throw Error(x.message||'Não foi possível concluir ('+r.status+').');return x.data
 }
 
 function companySlug(name){return name.normalize('NFD').replace(/[\u0300-\u036f]/g,'').toLowerCase().replace(/[^a-z0-9]+/g,'-').replace(/^-+|-+$/g,'').slice(0,60).replace(/-+$/,'')}
 
 
-function logout(){const access=token;token='';refreshToken='';clearTimeout(sessionTimer);rev++;selectedCompany=null;selectedIntegrationCompany=null;clear($('content'));$('shell').hidden=true;$('login').hidden=false;$('password').value='';$('login-error').textContent='';if(access)fetch(URL+'/auth/v1/logout',{method:'POST',headers:{apikey:KEY,Authorization:'Bearer '+access}}).catch(()=>{})}
-function scheduleRefresh(expires){clearTimeout(sessionTimer);sessionTimer=setTimeout(async()=>{const old=refreshToken;if(!old)return;try{const r=await fetch(URL+'/auth/v1/token?grant_type=refresh_token',{method:'POST',headers:{apikey:KEY,'Content-Type':'application/json'},body:JSON.stringify({refresh_token:old}),signal:AbortSignal.timeout(12000)});if(!r.ok)throw Error();const d=await r.json();if(refreshToken!==old)return;token=d.access_token;refreshToken=d.refresh_token;const access=await managementApi('access');if(!access?.owner)throw Error();scheduleRefresh(d.expires_in)}catch{logout()}},Math.max(15,(Number(expires)||3600)-60)*1000)}
+function logout(){invalidate();const access=token;token='';refreshToken='';clearTimeout(sessionTimer);rev++;selectedCompany=null;selectedIntegrationCompany=null;clear($('content'));$('shell').hidden=true;$('login').hidden=false;$('password').value='';$('login-error').textContent='';if(access)fetch(URL+'/auth/v1/logout',{method:'POST',headers:{apikey:KEY,Authorization:'Bearer '+access}}).catch(()=>{})}
+function scheduleRefresh(expires){clearTimeout(sessionTimer);sessionTimer=setTimeout(async()=>{const old=refreshToken;if(!old)return;try{const r=await fetch(URL+'/auth/v1/token?grant_type=refresh_token',{method:'POST',headers:{apikey:KEY,'Content-Type':'application/json'},body:JSON.stringify({refresh_token:old}),signal:AbortSignal.timeout(12000)});if(!r.ok)throw Error();const d=await r.json();if(refreshToken!==old)return;invalidate();token=d.access_token;refreshToken=d.refresh_token;const access=await managementApi('access');if(!access?.owner)throw Error();scheduleRefresh(d.expires_in)}catch{logout()}},Math.max(15,(Number(expires)||3600)-60)*1000)}
 $('login-form').onsubmit=async e=>{e.preventDefault();const b=e.submitter;b.disabled=true;$('login-error').textContent='';try{
  const r=await fetch(URL+'/auth/v1/token?grant_type=password',{method:'POST',headers:{apikey:KEY,'Content-Type':'application/json'},body:JSON.stringify({email:$('email').value.trim(),password:$('password').value}),signal:AbortSignal.timeout(15000)});if(!r.ok)throw Error('Confira suas credenciais.');
- const d=await r.json();if(!d.access_token)throw Error('Sessão inválida.');token=d.access_token;refreshToken=d.refresh_token||'';$('password').value='';const access=await managementApi('access');if(access?.owner!==true){logout();throw Error('Conta não autorizada.')}
+ const d=await r.json();if(!d.access_token)throw Error('Sessão inválida.');token=d.access_token;refreshToken=d.refresh_token||'';$('password').value='';
+ // Overlap independent, RLS-protected reads. Nothing renders before the owner check.
+ const accessCheck=managementApi('access');
+ void directoryData().catch(()=>{});
+ const access=await accessCheck;if(access?.owner!==true){logout();throw Error('Conta não autorizada.')}
  scheduleRefresh(d.expires_in);$('login').hidden=true;$('shell').hidden=false;$('top-account-name').textContent=d.user?.email||'Administrador';const p=$('profile');clear(p);add(p,'div','E','avatar');const q=add(p,'div');add(q,'strong','Gestão EXE AI');add(q,'small','Acesso administrativo');buildNav();go('companies');
 }catch(err){if(token)logout();$('login-error').textContent=error(err)}finally{b.disabled=false}};
 function buildNav(){const n=$('nav');clear(n);for(const [label,items]of [['CENTRAL DE OPERAÇÕES',['companies','support','news']],['GESTÃO COMERCIAL',['plans','upgrades','costs','blog']],['INFRAESTRUTURA',['integrations']],['CONTA',['profile']]]){add(n,'div',label,'nav-group');for(const key of items){const b=btn(n,'',()=>go(key),'nav-button');b.dataset.page=key;b.append(icon(key));add(b,'span',pages[key][0])}}}
 function setMenu(open){$('sidebar').classList.toggle('open',open);$('menu-overlay').hidden=!open;$('menu-open').setAttribute('aria-expanded',String(open));}
 function go(v){if(!Object.hasOwn(pages,v)||!token)return;view=v;setMenu(false);render()}
-$('refresh').onclick=()=>render();$('logout').onclick=logout;$('global-search').hidden=true;
+$('refresh').onclick=()=>{invalidate();render()};$('logout').onclick=logout;$('global-search').hidden=true;
 function setCompact(value){$('shell').classList.toggle('compact-nav',value);$('nav-compact').setAttribute('aria-pressed',String(value));$('nav-compact').setAttribute('aria-label',value?'Expandir menu':'Recolher menu');$('nav-compact').title=value?'Expandir menu':'Recolher menu';try{localStorage.setItem('exe-nav-compact',value?'1':'0')}catch{}}
 try{setCompact(localStorage.getItem('exe-nav-compact')==='1')}catch{}
 $('nav-compact').onclick=()=>setCompact(!$('shell').classList.contains('compact-nav'));
@@ -92,7 +130,12 @@ $('menu-open').onclick=()=>setMenu(true);$('menu-close').onclick=()=>setMenu(fal
 for(const [id,name,label]of [['menu-open','menu',null],['nav-compact','menu',null],['menu-close','close',null],['refresh','refresh','Atualizar'],['logout','logout','Sair da conta']]){const b=$(id);b.replaceChildren(icon(name));if(label)add(b,'span',label);}
 $('password-toggle').onclick=()=>{const p=$('password'),b=$('password-toggle'),show=p.type==='password';p.type=show?'text':'password';b.textContent=show?'Ocultar':'Mostrar';b.setAttribute('aria-pressed',String(show));b.setAttribute('aria-label',show?'Ocultar senha':'Mostrar senha')};
 
-async function render(){if(!token)return;const ticket=++rev;note('');$('title').textContent=pages[view][0];$('subtitle').textContent=pages[view][1];$('breadcrumb').textContent='EXE AI · GESTÃO PRIVADA';document.querySelectorAll('.nav-button').forEach(b=>{const on=b.dataset.page===view;b.classList.toggle('active',on);if(on)b.setAttribute('aria-current','page');else b.removeAttribute('aria-current')});const temp=el('div');empty(temp,'Carregando informações…');$('content').replaceChildren(temp);const fresh=el('div');try{if(view==='upgrades')await upgradesPage(fresh,ticket);else if(view==='news')await newsPage(fresh,ticket);else if(view==='support')await supportPage(fresh,ticket);else if(view==='blog')await blogPage(fresh);else if(view==='companies')await companiesPage(fresh);else if(view==='plans')await plansPage(fresh);else if(view==='costs')await costsPage(fresh);else if(view==='integrations')await integrationsPage(fresh);else profilePage(fresh);if(ticket===rev)$('content').replaceChildren(fresh)}catch(e){if(ticket===rev){note(error(e));clear($('content'));empty($('content'),'Não foi possível carregar esta página.')}}}
+function recordView(page,start){
+ const name='EXE AI / '+page;
+ $('refresh').title='Atualizar · última carga em '+Math.round(performance.now()-start)+' ms';
+ try{performance.clearMeasures(name);performance.measure(name,{start})}catch{}
+}
+async function render(){if(!token)return;const ticket=++rev,started=performance.now(),page=view;note('');$('title').textContent=pages[view][0];$('subtitle').textContent=pages[view][1];$('breadcrumb').textContent='EXE AI · GESTÃO PRIVADA';document.querySelectorAll('.nav-button').forEach(b=>{const on=b.dataset.page===view;b.classList.toggle('active',on);if(on)b.setAttribute('aria-current','page');else b.removeAttribute('aria-current')});const temp=el('div');temp.setAttribute('role','status');add(temp,'progress').setAttribute('aria-label','Carregando');empty(temp,'Carregando '+pages[view][0]+'…');$('content').replaceChildren(temp);const fresh=el('div');try{if(view==='upgrades')await upgradesPage(fresh,ticket);else if(view==='news')await newsPage(fresh,ticket);else if(view==='support')await supportPage(fresh,ticket);else if(view==='blog')await blogPage(fresh);else if(view==='companies')await companiesPage(fresh);else if(view==='plans')await plansPage(fresh);else if(view==='costs')await costsPage(fresh);else if(view==='integrations')await integrationsPage(fresh);else profilePage(fresh);if(ticket===rev){$('content').replaceChildren(fresh);recordView(page,started)}}catch(e){if(ticket===rev){note(error(e));clear($('content'));empty($('content'),'Não foi possível carregar esta página.')}}}
 function profilePage(p){const b=box(p,'Minha conta','O acesso administrativo é independente dos ambientes das empresas.');btn(b,'Alterar minha senha',()=>location.href='/primeiro-acesso.html','secondary');btn(b,'Sair',logout,'ghost')}
 const planFields='id,slug,name,summary,monthly_price,monthly_replies,features,featured,active,display_order';
 async function plansPage(p){
@@ -119,8 +162,9 @@ async function costsPage(p){
 
 
 
+function directoryData(){return Promise.all([managementApi('list_companies'),list('exe_plans',{select:'id,name,active',order:'display_order.asc'}),list('exe_company_plans',{select:'*'})])}
 async function companiesPage(p){
- const [companies,plans,bindings]=await Promise.all([managementApi('list_companies'),list('exe_plans',{select:'id,name,active',order:'display_order.asc'}),list('exe_company_plans',{select:'*'})]);
+ const [companies,plans,bindings]=await directoryData();
  if(!Array.isArray(companies))throw Error('Lista de empresas indisponível.');
  const binding=c=>bindings.find(x=>x.tenant_id===c.id);
  const hero=add(p,'section',null,'card management-hero');const copy=add(hero,'div');add(copy,'span','ADMINISTRAÇÃO DA PLATAFORMA','eyebrow');add(copy,'h2','Empresas e acessos');add(copy,'p','Crie empresas com o primeiro administrador, acompanhe planos e contratos. Cada empresa mantém seu ambiente operacional privado.');btn(hero,'+ Cadastrar empresa',()=>companyEditor(),'primary');
@@ -158,7 +202,7 @@ async function companiesPage(p){
    else{const a=add(section,'form',null,'formgrid');const n=field(a,'Nome do responsável','text','');n.required=true;n.maxLength=100;const mail=field(a,'E-mail do responsável','email','');mail.required=true;mail.maxLength=254;const create=add(a,'button','Criar primeiro administrador','primary wide');create.type='submit';let provision=crypto.randomUUID(),identity='';a.onsubmit=async e=>{e.preventDefault();create.disabled=true;try{const d={tenant_id:c.id,display_name:n.value.trim(),email:mail.value.trim().toLowerCase(),role:'admin',sector:null};const k=JSON.stringify(d);if(identity&&identity!==k)provision=crypto.randomUUID();identity=k;const saved=await managementApi('create_user',{...d,provision_id:provision});await render();note(saved.activation==='requested'?'Login criado; solicitação de primeiro acesso registrada.':'Login criado; envio de e-mail pendente.')}catch(err){note(error(err))}finally{create.disabled=false}}}
   }catch(e){if(ticket===generation){clear(detail);add(box(detail,c.name),'p',error(e),'error')}}
  }
- const current=companies.find(c=>c.id===selectedCompany);if(current)await openCompany(current);
+ const current=companies.find(c=>c.id===selectedCompany);if(current)void openCompany(current);
 }
 
 async function integrationsPage(p){
@@ -235,7 +279,7 @@ async function integrationsPage(p){
    table(metadata,['Evento','Descrição','Data'],data.events||[],(r,x)=>{cell(r,x.event_type);cell(r,x.summary);cell(r,dt(x.occurred_at))});
   }catch(e){if(run===ticket){clear(area);add(area,'p',error(e),'error');}}
  }
- company.onchange=show;await show();
+ company.onchange=show;void show();
 }
 
 

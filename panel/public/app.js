@@ -1,5 +1,5 @@
 'use strict';
-const URL="https://zbqyqdabnsgptgnffoum.supabase.co", KEY="sb_publishable_evCHEPWx7BJe5v4wY2dc7w_Q2iUOkKY";
+const API_BASE="https://zbqyqdabnsgptgnffoum.supabase.co", KEY="sb_publishable_evCHEPWx7BJe5v4wY2dc7w_Q2iUOkKY";
 const $=id=>document.getElementById(id);
 const paths={
  subscription:['M3 5h18v14H3zM3 10h18M6 15h5'],
@@ -65,7 +65,7 @@ function table(p,heads,items,render){if(!items.length){empty(p,'Nenhum registro 
 const cell=(r,v)=>add(r,'td',v);
 function error(e){return e?.message||'Não foi possível concluir a operação.'}
 function note(t){$('notice').textContent=t||''}
-async function request(path,opts={}){if(!token)throw Error('Entre novamente.');const access=token,mutating=Boolean(opts.method&&opts.method.toUpperCase()!=='GET'&&opts.method.toUpperCase()!=='HEAD');if(mutating){referenceWrites++;clearReferenceReads()}try{const h={apikey:KEY,Authorization:'Bearer '+access,Accept:'application/json',...(opts.headers||{})};if(opts.body)h['Content-Type']='application/json';const r=await fetch(URL+path,{...opts,headers:h,signal:AbortSignal.timeout(15000)});if(r.status===401){if(token===access)logout();throw Error('Sessão expirada. Entre novamente.')}if(!r.ok){let body;try{body=await r.json()}catch{};const msg=body?.code==='23505'?'Já existe um registro com estes dados.':body?.code==='23503'?'Conta ou cadastro relacionado não encontrado.':body?.code==='42501'?'Ação não permitida para sua conta ou para o responsável atual da conversa.':'Não foi possível concluir ('+r.status+').';throw Error(msg)}return r}finally{if(mutating){referenceWrites--;clearReferenceReads()}}}
+async function request(path,opts={}){if(!token)throw Error('Entre novamente.');const access=token,mutating=Boolean(opts.method&&opts.method.toUpperCase()!=='GET'&&opts.method.toUpperCase()!=='HEAD');if(mutating){referenceWrites++;clearReferenceReads()}try{const h={apikey:KEY,Authorization:'Bearer '+access,Accept:'application/json',...(opts.headers||{})};if(opts.body)h['Content-Type']='application/json';const r=await fetch(API_BASE+path,{...opts,headers:h,signal:AbortSignal.timeout(15000)});if(r.status===401){if(token===access)logout();throw Error('Sessão expirada. Entre novamente.')}if(!r.ok){let body;try{body=await r.json()}catch{};const msg=body?.code==='23505'?'Já existe um registro com estes dados.':body?.code==='23503'?'Conta ou cadastro relacionado não encontrado.':body?.code==='42501'?'Ação não permitida para sua conta ou para o responsável atual da conversa.':'Não foi possível concluir ('+r.status+').';throw Error(msg)}return r}finally{if(mutating){referenceWrites--;clearReferenceReads()}}}
 // Read coalescing is session-local. Only low-volatility sector labels receive a TTL.
 // Stock, messages, clients, accounts and preferences are always fetched live.
 const referenceReads=new Map();
@@ -107,16 +107,102 @@ async function count(t,params={}){const r=await request('/rest/v1/'+t+'?'+qp({se
 async function rpc(name,body){return (await request('/rest/v1/rpc/'+name,{method:'POST',body:JSON.stringify(body)})).json().catch(()=>null)}
 async function write(t,method,filters,body){const res=await request('/rest/v1/'+t+(filters?'?'+qp(filters):''),{method,headers:{Prefer:'return=representation'},body:JSON.stringify(body)});const rows=await res.json();if(!Array.isArray(rows)||rows.length!==1)throw Error('Alteração não confirmada.');return rows[0]}
 async function localApi(path,body){const r=await fetch('/.netlify/functions/'+path,{method:body?'POST':'GET',headers:{Authorization:'Bearer '+token,...(body?{'Content-Type':'application/json'}:{})},...(body?{body:JSON.stringify(body)}:{}),cache:'no-store',signal:AbortSignal.timeout(48000)});const data=await r.json().catch(()=>({}));if(!r.ok)throw Error(data.message||'Integração indisponível ('+r.status+').');return data}
-function logout(){contract={level:0,seats:0};resetMonitor();staffPhotos?.reset();clearReferenceReads();currentCompanyName='';assistantName='Luiza';assistantTitle='Atendimento';$('shell').classList.remove('chat-active');sidebarStatusAt=0;$('ai-side-status').hidden=true;setMenu(false);rev++;clearInterval(chatRefresh);clearTimeout(sessionTimer);chatRefresh=null;sessionTimer=null;const access=token;token='';refreshToken='';me=null;selected=null;view='dashboard';clear($('content'));$('shell').hidden=true;$('login').hidden=false;$('password').value='';$('login-error').textContent='';if(access)fetch(URL+'/auth/v1/logout',{method:'POST',headers:{apikey:KEY,Authorization:'Bearer '+access}}).catch(()=>{})}
+function logout(){closeInbox?.();closeInbox=null;contract={level:0,seats:0};resetMonitor();staffPhotos?.reset();clearReferenceReads();currentCompanyName='';assistantName='Luiza';assistantTitle='Atendimento';$('shell').classList.remove('chat-active');sidebarStatusAt=0;$('ai-side-status').hidden=true;setMenu(false);rev++;clearInterval(chatRefresh);clearTimeout(sessionTimer);chatRefresh=null;sessionTimer=null;const access=token;token='';refreshToken='';me=null;selected=null;view='dashboard';clear($('content'));$('shell').hidden=true;$('login').hidden=false;$('password').value='';$('login-error').textContent='';if(access)fetch(API_BASE+'/auth/v1/logout',{method:'POST',headers:{apikey:KEY,Authorization:'Bearer '+access}}).catch(()=>{})}
 $('logout').onclick=logout;
-function scheduleRefresh(expires){clearTimeout(sessionTimer);sessionTimer=setTimeout(async()=>{if(!refreshToken)return;const old=refreshToken;try{const r=await fetch(URL+'/auth/v1/token?grant_type=refresh_token',{method:'POST',headers:{apikey:KEY,'Content-Type':'application/json'},body:JSON.stringify({refresh_token:old}),signal:AbortSignal.timeout(12000)});if(!r.ok)throw Error();const d=await r.json();if(refreshToken!==old)return;clearReferenceReads();token=d.access_token;refreshToken=d.refresh_token;scheduleRefresh(d.expires_in)}catch{if(refreshToken===old)logout()}},Math.max(15,(Number(expires)||3600)-60)*1000)}
-$('login-form').onsubmit=async e=>{e.preventDefault();const b=e.submitter;b.disabled=true;$('login-error').textContent='';try{const r=await fetch(URL+'/auth/v1/token?grant_type=password',{method:'POST',headers:{apikey:KEY,'Content-Type':'application/json'},body:JSON.stringify({email:$('email').value.trim(),password:$('password').value}),signal:AbortSignal.timeout(15000)});if(!r.ok)throw Error('Confira seu e-mail, senha e confirmação da conta.');const d=await r.json();if(!d.access_token)throw Error('Sessão inválida.');token=d.access_token;refreshToken=d.refresh_token||'';$('password').value='';const profiles=await list('luiza_accounts',{select:'user_id,tenant_id,display_name,role,sector,active',user_id:'eq.'+d.user.id,limit:'1'});if(!profiles.length||!profiles[0].active){const id=d.user.id;logout();throw Error('Conta ainda não autorizada. Informe ao administrador seu ID: '+id)}me=profiles[0];currentCompanyName='';contract={level:0,seats:0};
-if(isStaff()){try{const result=await rpc('exe_subscription',{action:'read'});if(!me||me.user_id!==d.user.id)return;if(result)contract=result}catch{if(!me)return}}try{const prefs=(await list('luiza_preferences',{select:'company_name',...scope(),limit:'1'}))[0];currentCompanyName=prefs?.company_name||''}catch{}scheduleRefresh(d.expires_in);$('login').hidden=true;$('shell').hidden=false;go(me.role==='client'?'chat':'dashboard',null,true)}catch(e){$('login-error').textContent=error(e)}finally{b.disabled=false}};
+function scheduleRefresh(expires){clearTimeout(sessionTimer);sessionTimer=setTimeout(async()=>{if(!refreshToken)return;const old=refreshToken;try{const r=await fetch(API_BASE+'/auth/v1/token?grant_type=refresh_token',{method:'POST',headers:{apikey:KEY,'Content-Type':'application/json'},body:JSON.stringify({refresh_token:old}),signal:AbortSignal.timeout(12000)});if(!r.ok)throw Error();const d=await r.json();if(refreshToken!==old)return;clearReferenceReads();token=d.access_token;closeInbox?.renew();refreshToken=d.refresh_token;scheduleRefresh(d.expires_in)}catch{if(refreshToken===old)logout()}},Math.max(15,(Number(expires)||3600)-60)*1000)}
+$('login-form').onsubmit=async e=>{e.preventDefault();const b=e.submitter;b.disabled=true;$('login-error').textContent='';try{const r=await fetch(API_BASE+'/auth/v1/token?grant_type=password',{method:'POST',headers:{apikey:KEY,'Content-Type':'application/json'},body:JSON.stringify({email:$('email').value.trim(),password:$('password').value}),signal:AbortSignal.timeout(15000)});if(!r.ok)throw Error('Confira seu e-mail, senha e confirmação da conta.');const d=await r.json();if(!d.access_token)throw Error('Sessão inválida.');token=d.access_token;refreshToken=d.refresh_token||'';$('password').value='';
+ const init=await rpc('exe_panel_start',{}).catch(()=>null);
+ if(token!==d.access_token)throw Error('Sessão expirada. Entre novamente.');
+ const profile=init?.profile??(await list('luiza_accounts',{select:'user_id,tenant_id,display_name,role,sector,active',user_id:'eq.'+d.user.id,limit:'1'}))[0];
+ if(!profile?.active||profile.user_id!==d.user.id){logout();throw Error('Conta ainda não autorizada. Informe ao administrador seu ID: '+d.user.id)}
+ me=profile;currentCompanyName='';contract={level:0,seats:0};
+ if(init?.profile){
+  if(isStaff()&&init.contract)contract=init.contract;
+  currentCompanyName=init.company_name||'';
+ }else{
+  const [plan,prefs]=await Promise.all([
+   isStaff()?rpc('exe_subscription',{action:'read'}).catch(()=>null):null,
+   list('luiza_preferences',{select:'company_name',...scope(),limit:'1'}).catch(()=>[])
+  ]);
+  if(!me||me.user_id!==d.user.id||token!==d.access_token)return;
+  if(plan)contract=plan;
+  currentCompanyName=prefs[0]?.company_name||'';
+ }
+ scheduleRefresh(d.expires_in);$('login').hidden=true;$('shell').hidden=false;go(me.role==='client'?'chat':'dashboard',null,true)}catch(e){$('login-error').textContent=error(e)}finally{b.disabled=false}};
 // Staff photos are available only inside an active corporate session.
 const staffPhotos=globalThis.ExeStaffAvatars?.create({
  identity:()=>token&&me?.active&&['admin','team'].includes(me.role)&&!document.body.classList.contains('exe-demo')?me:null,
  call:(action,photo)=>rpc('exe_staff_avatar',{p_action:action,p_photo:photo})
 });
+// Private state lives only for the current screen. No tokens or payloads in diagnostics.
+let closeInbox=null;
+function watchInbox(reload){
+ const tenant=me.tenant_id;
+ let ws,heartbeat,retry,check,debounce,ready=false,closed=false,seq=0,missed=false,delay=1500;
+ const topic='realtime:inbox',opened=Date.now();
+ function queue(){
+  if(closed||document.hidden)return;
+  if(!debounce)debounce=setTimeout(()=>{debounce=null;if(!closed&&!document.hidden)reload()},190);
+ }
+ function poll(){
+  clearTimeout(check);
+  if(!closed)check=setTimeout(()=>{queue();poll()},ready?30000:5000);
+ }
+ function connect(){
+  if(closed||document.hidden||ws)return;
+  let socket;
+  try{socket=new WebSocket(API_BASE.replace('https:','wss:')+'/realtime/v1/websocket?apikey='+encodeURIComponent(KEY)+'&vsn=1.0.0')}
+  catch{retry=setTimeout(connect,30000);return}
+  ws=socket;
+  function send(channel,event,payload){
+   const ref=String(++seq);
+   if(socket.readyState===1)socket.send(JSON.stringify({topic:channel,event,payload,ref}));
+   return ref;
+  }
+  let join,ping;
+  const deadline=setTimeout(()=>socket.close(),12000);
+  socket.onopen=()=>{
+   if(closed)return socket.close();
+   const changes={event:'*',schema:'public',table:'exe_inbox_changes'};
+   if(/^[a-zA-Z0-9_-]+$/.test(tenant))changes.filter='tenant_id=eq.'+tenant;
+   join=send(topic,'phx_join',{access_token:token,config:{postgres_changes:[changes],broadcast:{ack:false,self:false},presence:{enabled:false,key:''}}});
+   heartbeat=setInterval(()=>{
+    if(ping)return socket.close();
+    ping=send('phoenix','heartbeat',{});
+   },20000);
+  };
+  socket.onmessage=e=>{
+   if(closed||ws!==socket)return;
+   let m;try{m=JSON.parse(e.data)}catch{return}
+   if(m.event==='phx_reply'&&m.ref===ping)ping=null;
+   if(m.topic!==topic)return;
+   if(m.event==='phx_error'||m.event==='phx_close'||(m.event==='phx_reply'&&m.ref===join&&m.payload.status!=='ok'))return socket.close();
+   if(m.event==='system'&&m.payload?.extension==='postgres_changes'){
+    if(m.payload.status!=='ok')return socket.close();
+    clearTimeout(deadline);ready=true;delay=1500;poll();
+    if(missed||Date.now()-opened>1500)queue();
+   }
+   if(m.event==='postgres_changes'&&m.payload?.data?.record?.tenant_id===tenant)queue();
+  };
+  socket.onclose=()=>{
+   clearTimeout(deadline);clearInterval(heartbeat);ws=null;ready=false;missed=true;
+   if(closed)return;
+   poll();retry=setTimeout(connect,delay);delay=Math.min(30000,delay*2);
+  };
+ }
+ function resume(){if(!document.hidden){queue();connect()}}
+ document.addEventListener('visibilitychange',resume);
+ window.addEventListener('online',resume);
+ connect();poll();
+ const stop=()=>{closed=true;document.removeEventListener('visibilitychange',resume);window.removeEventListener('online',resume);clearTimeout(debounce);clearTimeout(retry);clearTimeout(check);clearInterval(heartbeat);ws?.close()};
+ stop.renew=()=>ws?.close();
+ return stop;
+}
+async function dashboardCounts(){
+ const totals=await rpc('exe_dashboard_counts',{});
+ if(!Array.isArray(totals)||totals.length!==7||!totals.every(Number.isSafeInteger))throw Error('Indicadores indisponíveis');
+ return totals;
+}
 let sidebarStatusAt=0,sidebarStatusBusy=false;
 let currentHealth=null,notifiedKey='',monitorTimer=null;
 function resetMonitor(){
@@ -212,7 +298,7 @@ function navigationGroups(){
 }
 function buildNav(){
  clearInterval(monitorTimer);
- if(isAdmin()&&!document.body.classList.contains('exe-demo'))monitorTimer=setInterval(()=>{if(isAdmin())void refreshAiSidebar(true)},30000);
+ if(isAdmin()&&!document.body.classList.contains('exe-demo'))monitorTimer=setInterval(()=>{if(isAdmin()&&!document.hidden)void refreshAiSidebar(true)},30000);
  $('top-account-name').textContent=me.display_name;
  const p=$('profile');clear(p);if(staffPhotos&&['admin','team'].includes(me.role))staffPhotos.avatar(p,me.user_id,me.display_name);else add(p,'div',me.display_name[0]?.toUpperCase()||'E','avatar');const a=add(p,'div');add(a,'strong',me.display_name);add(a,'small',me.role==='team'?labelSector(me.sector):labels[me.role]);
  const label=$('sidebar').querySelector('.workspace-label span');if(label)label.textContent=currentCompanyName||'CENTRAL DE OPERAÇÕES';
@@ -230,7 +316,16 @@ $('nav-compact').onclick=()=>setCompact(!$('shell').classList.contains('compact-
 $('menu-open').onclick=()=>setMenu(true);$('menu-close').onclick=()=>setMenu(false);$('menu-overlay').onclick=()=>setMenu(false);document.addEventListener('keydown',e=>{if(e.key==='Escape')setMenu(false)});
 for(const [id,name,label]of [['menu-open','menu',null],['nav-compact','menu',null],['menu-close','close',null],['refresh','refresh','Atualizar'],['logout','logout','Sair da conta']]){const b=$(id);b.replaceChildren(icon(name));if(label)add(b,'span',label);}
 $('password-toggle').onclick=()=>{const p=$('password'),b=$('password-toggle'),show=p.type==='password';p.type=show?'text':'password';b.textContent=show?'Ocultar':'Mostrar';b.setAttribute('aria-pressed',String(show));b.setAttribute('aria-label',show?'Ocultar senha':'Mostrar senha')};
-async function render(){if(!me)return;void staffPhotos?.refresh();clearInterval(chatRefresh);chatRefresh=null;const ticket=++rev;const cur=view;$('shell').classList.toggle('chat-active',cur==='chat'||cur==='history');note('');$('title').textContent=me.role==='client'&&cur==='chat'?'Meu atendimento':pages[cur][1];$('subtitle').textContent=pages[cur][2];document.querySelectorAll('.nav-button').forEach(b=>{const active=b.dataset.page===cur;b.classList.toggle('active',active);if(active)b.setAttribute('aria-current','page');else b.removeAttribute('aria-current')});$('breadcrumb').textContent=me.role==='client'?'PORTAL DO CLIENTE':'CENTRAL DE OPERAÇÕES · '+(currentCompanyName||'MINHA EMPRESA');$('global-search').hidden=false;const root=el('div');empty(root,'Carregando informações…');$('content').replaceChildren(root);const fresh=el('div');try{if(cur==='dashboard'){$('content').replaceChildren(fresh);await dashboard(fresh,ticket)}else if(cur==='chat'||cur==='history')await chat(fresh,cur==='history',ticket);else if(cur==='products'||cur==='services')await catalog(fresh,cur==='products'?'product':'service');else if(cur==='proposals')await proposalsPage(fresh);else if(cur==='crm')await customersPage(fresh);else if(cur==='stock')await stock(fresh);else if(cur==='knowledge')await knowledge(fresh);else if(cur==='sectors')await sectors(fresh);else if(cur==='team'||cur==='clients')await accounts(fresh,cur==='team'?'team':'client');else if(cur==='subscription'&&isAdmin())await subscriptionPage(fresh,ticket);else if(cur==='luiza')await prefs(fresh);else if(cur==='legacy')await legacy(fresh);else profile(fresh);if(rev===ticket&&cur!=='dashboard'){$('content').replaceChildren(fresh);staffPhotos?.repaint()}}catch(e){if(rev===ticket){note(error(e));clear($('content'));empty($('content'),'Não foi possível carregar esta página.')}}}
+function recordView(page,start){
+ if(!globalThis.performance)return;
+ const name='EXE AI / '+page;
+ $('refresh').title='Atualizar · última carga em '+Math.round(performance.now()-start)+' ms';
+ try{performance.clearMeasures(name);performance.measure(name,{start})}catch{}
+}
+async function render(){if(!me)return;
+ const started=globalThis.performance?.now()??0;
+ if(typeof closeInbox==='function'){closeInbox();closeInbox=null}
+ void staffPhotos?.refresh();clearInterval(chatRefresh);chatRefresh=null;const ticket=++rev;const cur=view;$('shell').classList.toggle('chat-active',cur==='chat'||cur==='history');note('');$('title').textContent=me.role==='client'&&cur==='chat'?'Meu atendimento':pages[cur][1];$('subtitle').textContent=pages[cur][2];document.querySelectorAll('.nav-button').forEach(b=>{const active=b.dataset.page===cur;b.classList.toggle('active',active);if(active)b.setAttribute('aria-current','page');else b.removeAttribute('aria-current')});$('breadcrumb').textContent=me.role==='client'?'PORTAL DO CLIENTE':'CENTRAL DE OPERAÇÕES · '+(currentCompanyName||'MINHA EMPRESA');$('global-search').hidden=false;const root=el('div');root.setAttribute('role','status');add(root,'progress').setAttribute('aria-label','Carregando');empty(root,'Carregando '+pages[cur][1]+'…');$('content').replaceChildren(root);const fresh=el('div');try{if(cur==='dashboard'){$('content').replaceChildren(fresh);await dashboard(fresh,ticket)}else if(cur==='chat'||cur==='history'){$('content').replaceChildren(fresh);await chat(fresh,cur==='history',ticket)}else if(cur==='products'||cur==='services')await catalog(fresh,cur==='products'?'product':'service');else if(cur==='proposals')await proposalsPage(fresh);else if(cur==='crm')await customersPage(fresh);else if(cur==='stock')await stock(fresh);else if(cur==='knowledge')await knowledge(fresh);else if(cur==='sectors')await sectors(fresh);else if(cur==='team'||cur==='clients')await accounts(fresh,cur==='team'?'team':'client');else if(cur==='subscription'&&isAdmin())await subscriptionPage(fresh,ticket);else if(cur==='luiza')await prefs(fresh);else if(cur==='legacy')await legacy(fresh);else profile(fresh);if(rev===ticket){if(!fresh.isConnected)$('content').replaceChildren(fresh);staffPhotos?.repaint();recordView(cur,started)}}catch(e){if(rev===ticket){note(error(e));clear($('content'));empty($('content'),'Não foi possível carregar esta página.')}}}
 async function dashboard(p,revision=rev){
  const current=()=>rev===revision&&Boolean(me);
  const hero=add(p,'section',null,'card hero');const a=add(hero,'div');add(a,'span','VISÃO OPERACIONAL','eyebrow');add(a,'h2','Bem-vindo, '+me.display_name.split(' ')[0]+'.');add(a,'p','Gerencie sua operação, acompanhe as filas e mantenha o contexto de cada cliente em uma central unificada.');btn(a,'Abrir caixa de entrada',()=>go('chat'),'primary');add(hero,'div',null,'hero-art').append(icon('luiza'));
@@ -242,10 +337,12 @@ async function dashboard(p,revision=rev){
   ['Encerradas','done',{...scope(),status:'in.(RESOLVED,CLOSED)'}]
  ];
  const g=add(p,'div',null,'grid');
- const jobs=metrics.map(([title,name,filters])=>{
+ const totals=typeof dashboardCounts==='function'?dashboardCounts():null;
+ const jobs=metrics.map(([title,name,filters],index)=>{
   const c=add(g,'div',null,'card metric-card');const i=add(c,'div',null,'metric-icon');i.append(icon(name));add(c,'small',title);
   const value=add(c,'div','…','metric');value.setAttribute('aria-busy','true');
-  return count('luiza_threads',filters).then(n=>{
+  const read=()=>count('luiza_threads',filters);
+  return (totals?totals.then(values=>values[index],read):read()).then(n=>{
    if(!current())return;
    value.textContent=String(n);value.setAttribute('aria-busy','false');
   },()=>{
@@ -344,7 +441,7 @@ function renderWhatsAppPhoto(parent,m,stillCurrent){
   if(busy||loaded||!stillCurrent()||!frame.isConnected)return;busy=true;observer?.disconnect();control.disabled=true;control.textContent='Carregando foto…';
   let objectUrl;
   try{
-   const res=await fetch(URL+'/functions/v1/exe-media?message_id='+encodeURIComponent(m.id),{headers:{apikey:KEY,Authorization:'Bearer '+token},cache:'no-store',signal:AbortSignal.timeout(28000)});
+   const res=await fetch(API_BASE+'/functions/v1/exe-media?message_id='+encodeURIComponent(m.id),{headers:{apikey:KEY,Authorization:'Bearer '+token},cache:'no-store',signal:AbortSignal.timeout(28000)});
    if(!res.ok){const err=await res.json().catch(()=>({}));throw Error(res.status===410?'A foto expirou no WhatsApp. Solicite o reenvio.':res.status===413?'Foto acima do limite de 5 MB.':err.error==='not_configured'?'Integração de mídia não configurada.':'Não foi possível carregar a foto.')}
    const blob=await res.blob();if(!['image/jpeg','image/png','image/webp'].includes(blob.type)||blob.size>5*1024*1024)throw Error('Formato de imagem não suportado.');
    if(!stillCurrent()||!frame.isConnected)return;
@@ -363,9 +460,9 @@ function renderWhatsAppPhoto(parent,m,stillCurrent){
 const URL_API=window.URL;
 
 async function chat(p,history,revision){
- let threads=[],current=null,signature='',listSignature='',threadPages=1,messagePages=1,fetching=false,refreshing=false,routeBusy=false,epoch=0,filterMode=history?'closed':'all',activeSearch='',activeSector='all';
+ let threads=[],current=null,signature='',listSignature='',threadPages=1,fetching=false,refreshing=false,routeBusy=false,epoch=0,filterMode=history?'closed':'all',activeSearch='',activeSector='all';
  p.classList.add('chat-workspace');
- const limit=75,messageLimit=100,staff=isStaff();
+ const limit=75,messageLimit=40,staff=isStaff();
  const toolsBar=staff?add(p,'div',null,'workspace-tools'):null;
  const metrics=staff?add(p,'section',null,'chat-metrics'):null;
  let metricsVisible=false;
@@ -378,7 +475,11 @@ async function chat(p,history,revision){
  const counters=[];
  if(metrics){metrics.setAttribute('aria-label','Indicadores de atendimento');for(const [label,name]of [['Atendimentos','chat'],['Em aberto','history'],['Com assistente','luiza'],['Fila de setor','queue'],['Encerrados','done']]){stat(metrics,label,'—',name);counters.push(metrics.lastElementChild.querySelector('.metric'))}}
  let metricAt=0,metricBusy=false;
- async function refreshMetrics(){if(!metrics||!metricsVisible||metricBusy||Date.now()-metricAt<30000)return;metricBusy=true;metricAt=Date.now();try{const values=await Promise.allSettled([count('luiza_threads',scope()),count('luiza_threads',{...scope(),status:'not.in.(RESOLVED,CLOSED)'}),count('luiza_threads',{...scope(),sector:'eq.ATENDIMENTO',ai_paused:'eq.false',assigned_to:'is.null',status:'not.in.(RESOLVED,CLOSED)'}),count('luiza_threads',{...scope(),status:'eq.TRANSFERRED',assigned_to:'is.null'}),count('luiza_threads',{...scope(),status:'in.(RESOLVED,CLOSED)'})]);if(rev===revision)values.forEach((v,i)=>{if(v.status==='fulfilled')counters[i].textContent=v.value.toLocaleString('pt-BR')})}finally{metricBusy=false}}
+ async function refreshMetrics(){if(!metrics||!metricsVisible||metricBusy||Date.now()-metricAt<30000)return;metricBusy=true;metricAt=Date.now();try{
+ if(typeof dashboardCounts==='function'){
+  try{const totals=await dashboardCounts();if(rev===revision)[0,6,1,5,4].forEach((k,i)=>counters[i].textContent=totals[k].toLocaleString('pt-BR'));return}catch{}
+ }
+ const values=await Promise.allSettled([count('luiza_threads',scope()),count('luiza_threads',{...scope(),status:'not.in.(RESOLVED,CLOSED)'}),count('luiza_threads',{...scope(),sector:'eq.ATENDIMENTO',ai_paused:'eq.false',assigned_to:'is.null',status:'not.in.(RESOLVED,CLOSED)'}),count('luiza_threads',{...scope(),status:'eq.TRANSFERRED',assigned_to:'is.null'}),count('luiza_threads',{...scope(),status:'in.(RESOLVED,CLOSED)'})]);if(rev===revision)values.forEach((v,i)=>{if(v.status==='fulfilled')counters[i].textContent=v.value.toLocaleString('pt-BR')})}finally{metricBusy=false}}
  const root=add(p,'div',null,'chat-layout'+(staff?'':' client'));
  let focusMode=false;
  if(toolsBar){const focusToggle=btn(toolsBar,'Ampliar conversa',()=>{if(!selected){note('Selecione uma conversa primeiro.');return}focusMode=!focusMode;root.classList.toggle('focus-chat',focusMode);focusToggle.textContent=focusMode?'Mostrar caixa de entrada':'Ampliar conversa';focusToggle.setAttribute('aria-pressed',String(focusMode))},'ghost workspace-tool focus-toggle');focusToggle.setAttribute('aria-pressed','false')}
@@ -429,11 +530,12 @@ async function chat(p,history,revision){
  async function openNew(){
   if(staff)return;selected=null;current=null;epoch++;clear(middle);root.classList.add('thread-open');const b=box(middle,'Novo atendimento','Descreva o que você precisa. O assistente ou a equipe dará continuidade.');const f=add(b,'form',null,'formgrid');const sub=field(f,'Assunto','text','',true),body=field(f,'Sua mensagem','textarea','',true);sub.required=body.required=true;sub.maxLength=200;body.maxLength=6000;const save=add(f,'button','Iniciar conversa','primary wide');save.type='submit';const out=add(f,'p','','statusline wide');f.onsubmit=async e=>{e.preventDefault();save.disabled=true;try{const id=await rpc('luiza_open_thread',{p_subject:sub.value,p_body:body.value});if(!id)throw Error('Atendimento não criado.');filterMode='all';await fetchList();await openThread(id);triggerAi(id)}catch(e){out.textContent=error(e)}finally{save.disabled=false}}
  }
+ let windowRows=[],moreHistory=true,bubbles=new Map();
  let messagesPanel,headInfo,compose,sendStatus,ctx,noticeArea,loadMessages,input,internal,submit,suggest,aiProgress;
  async function openThread(id){
-  const t=threads.find(x=>x.id===id);if(!t)return;epoch++;selected=id;current=t;messagePages=1;signature='';drawList();clear(middle);root.classList.add('thread-open');
+  const t=threads.find(x=>x.id===id);if(!t)return;epoch++;refreshing=false;selected=id;current=t;windowRows=[];moreHistory=true;bubbles.clear();signature='';drawList();clear(middle);root.classList.add('thread-open');
   const head=add(middle,'div',null,'chat-head');btn(head,'Voltar',()=>{setDetails(false,false);root.classList.remove('thread-open','focus-chat');focusMode=false;const f=toolsBar?.querySelector('.focus-toggle');if(f){f.textContent='Ampliar conversa';f.setAttribute('aria-pressed','false')}},'mobile-back ghost');const avatar=add(head,'div',null,'avatar contact-avatar');avatar.append(icon('profile'));avatar.setAttribute('aria-label','Contato sem foto disponível');headInfo=add(head,'div',null,'chat-head-info');if(context){detailsButton=btn(head,'Detalhes do contato',()=>setDetails(context.hidden),'ghost context-toggle');detailsButton.setAttribute('aria-controls',context.id);detailsButton.setAttribute('aria-expanded','false')}
-  loadMessages=btn(middle,'Carregar mensagens anteriores',async e=>{const b=e.currentTarget;b.disabled=true;messagePages++;try{await updateThread(true)}catch(e){note(error(e))}finally{b.disabled=false}},'ghost load-more');loadMessages.hidden=true;
+  loadMessages=btn(middle,'Carregar mensagens anteriores',async e=>{const b=e.currentTarget;b.disabled=true;try{await updateThread(true)}catch(e){note(error(e))}finally{b.disabled=false}},'ghost load-more');loadMessages.hidden=true;
   messagesPanel=add(middle,'div',null,'chat-messages');messagesPanel.setAttribute('aria-label','Histórico de mensagens');
   aiProgress=add(middle,'div',null,'ai-progress');aiProgress.hidden=true;aiProgress.setAttribute('role','status');
   noticeArea=add(middle,'div',null,'conversation-notice');
@@ -492,23 +594,44 @@ async function chat(p,history,revision){
   try{await rpc('luiza_route_thread',{p_thread:id,p_action:action,p_sector:sector});await fetchList();if(selected===id){signature='';await updateThread()}note(action==='resolve'?'Atendimento concluído.':action==='close'?'Atendimento encerrado.':'Atendimento atualizado.')}catch(e){note(error(e));signature='';await updateThread()}finally{routeBusy=false}
  }
  function showAiProgress(t,s){if(!aiProgress)return;clear(aiProgress);aiProgress.hidden=true;if(!staff||!s||t.channel!=='whatsapp'||closed(t)||t.assigned_to||!((t.sector==='ATENDIMENTO'&&!t.ai_paused)||waitingSector(t))||!s.ai_enabled||!s.auto_whatsapp_enabled)return;const state=s.job_state;if(state!=='QUEUED'&&state!=='RUNNING'&&state!=='FAILED')return;aiProgress.hidden=false;const avatar=add(aiProgress,'img');avatar.src='/brand-v4.webp';avatar.alt='';const missing=['not_configured','unavailable','error','disabled'].includes(s.worker_state);add(aiProgress,'span',state==='FAILED'?(s.review_required?'Resposta retida após 15 min. Confira o histórico e assuma a conversa.':'Envio não confirmado. Revise o histórico antes de responder.'):missing?assistantName+' · serviço indisponível':state==='RUNNING'?assistantName+' · processando resposta':assistantName+' · resposta na fila');aiProgress.classList.toggle('processing',state==='RUNNING'&&!missing)}
+ async function readWindow(id,older){
+  const previous=windowRows,tail=previous.at(-1);
+  const cursor=older&&tail?{or:'(created_at.lt.'+tail.created_at+',and(created_at.eq.'+tail.created_at+',id.lt.'+tail.id+'))'}:{};
+  const rows=await list('luiza_messages',{select:'id,author_name,author_sector,author_role,body,internal,created_at,wa_origin,wa_status,wa_image_id',thread_id:'eq.'+id,order:'created_at.desc,id.desc',limit:String(messageLimit),...cursor});
+  if(older)return {rows:[...new Map([...previous,...rows].map(m=>[m.id,m])).values()],more:rows.length===messageLimit};
+  // Preserve only explicitly expanded history below the newest page when it overlaps.
+  const boundary=rows.length===messageLimit?previous.findIndex(m=>m.id===rows.at(-1).id):-1;
+  if(boundary>=0&&previous.length>messageLimit)return {rows:rows.concat(previous.slice(boundary+1)),more:moreHistory};
+  return {rows,more:rows.length===messageLimit};
+ }
  async function updateThread(older=false){
   const id=selected,serial=epoch;if(!id||!messagesPanel||rev!==revision||refreshing)return;refreshing=true;
   try{
-   const [ts,msg,events,progress]=await Promise.all([list('luiza_threads',{select:columns,id:'eq.'+id,limit:'1'}),(async()=>{const all=[];let last=0;for(let i=0;i<messagePages;i++){const m=await list('luiza_messages',{select:'id,author_name,author_sector,author_role,body,internal,created_at,wa_origin,wa_status,wa_image_id',thread_id:'eq.'+id,order:'created_at.desc,id.desc',limit:String(messageLimit),offset:String(i*messageLimit)});all.push(...m);last=m.length;if(last<messageLimit)break}return {rows:[...new Map(all.map(m=>[m.id,m])).values()],more:last===messageLimit}})(),staff?list('luiza_events',{select:'id,actor_name,event_type,detail,created_at',thread_id:'eq.'+id,order:'created_at.desc',limit:'50'}):Promise.resolve([]),staff?rpc('luiza_worker_status',{p_thread:id}).catch(()=>null):Promise.resolve(null)]);
+   const [ts,msg,events,progress]=await Promise.all([list('luiza_threads',{select:columns,id:'eq.'+id,limit:'1'}),readWindow(id,older),staff?list('luiza_events',{select:'id,actor_name,event_type,detail,created_at',thread_id:'eq.'+id,order:'created_at.desc',limit:'50'}):Promise.resolve([]),staff?rpc('luiza_worker_status',{p_thread:id}).catch(()=>null):Promise.resolve(null)]);
    if(selected!==id||serial!==epoch||rev!==revision)return;if(!ts.length){placeholder();return}
+   if(current?.sector!==ts[0].sector&&windowRows.length){
+    windowRows=[];bubbles.clear();clear(messagesPanel);
+    Object.assign(msg,await readWindow(id,false));
+    if(selected!==id||serial!==epoch||rev!==revision)return;
+   }
+   windowRows=msg.rows;moreHistory=msg.more;
    current=ts[0];loadMessages.hidden=!msg.more;showAiProgress(current,progress);const sig=JSON.stringify([ts,msg,events]);if(sig===signature)return;signature=sig;showHeader(current);
    const before=messagesPanel.scrollHeight,top=messagesPanel.scrollTop,near=before-top-messagesPanel.clientHeight<130||!messagesPanel.children.length;clear(messagesPanel);
-   let day='';for(const m of msg.rows.reverse()){
+   const previousBubbles=bubbles;bubbles=new Map();
+   let day='';for(const m of [...msg.rows].reverse()){
     const d=dt(m.created_at).split(',')[0];if(d!==day){day=d;add(messagesPanel,'div',day,'chat-day')}
+    const old=previousBubbles.get(m.id),key=JSON.stringify(m);
+    if(old?.key===key){messagesPanel.append(old.node);bubbles.set(m.id,old);continue}
     const out=staff?m.author_role!=='client':m.author_role==='client';const item=add(messagesPanel,'article',null,'bubble'+(out?' out':'')+(m.internal?' note':'')+(m.author_role==='ai'?' ai-message':''));
+    bubbles.set(m.id,{key,node:item});
     const heading=m.internal?'NOTA INTERNA — '+m.author_name:m.author_role==='system'?'Atendimento':m.wa_origin==='history'&&m.author_role!=='client'?'Empresa - histórico':m.author_role==='ai'?(m.author_name==='Luiza'?'Luiza - Atendimento':m.author_name||'Assistente virtual'):m.author_role==='client'?m.author_name.toUpperCase():m.author_name==='Lucas - CEO'?m.author_name:(labelSector(m.author_sector)||'Equipe').toUpperCase()+' — '+m.author_name;
     add(item,'strong',heading);if(m.wa_image_id){renderWhatsAppPhoto(item,m,()=>rev===revision&&selected===id&&serial===epoch);const caption=m.body.replace(/^\[Imagem\]\s*/,'');if(caption)add(item,'div',caption,'body')}else add(item,'div',m.body,'body');const foot=add(item,'div',null,'bubble-footer');add(foot,'time',dt(m.created_at).split(',').at(-1)?.trim()||'');if(m.wa_status&&m.author_role!=='client'){const titles={accepted:'Aceita',sent:'Enviada',delivered:'Entregue',read:'Lida',failed:'Falhou'};const tick=add(foot,'span',m.wa_status==='read'||m.wa_status==='delivered'?'✓✓':m.wa_status==='sent'?'✓':m.wa_status==='failed'?'!':'○','message-state '+m.wa_status);tick.title=titles[m.wa_status]||m.wa_status;tick.setAttribute('aria-label',tick.title)}if(m.wa_origin==='history')add(foot,'small','Histórico importado')
    }
    if(!msg.rows.length)empty(messagesPanel,'Nenhuma mensagem registrada.');
    if(older)messagesPanel.scrollTop=Math.max(0,messagesPanel.scrollHeight-before+top);else if(near)messagesPanel.scrollTop=messagesPanel.scrollHeight;else messagesPanel.scrollTop=top;showContext(current,events)
-  }catch(e){if(rev===revision)note(error(e))}finally{refreshing=false}
+  }catch(e){if(rev===revision)note(error(e))}finally{if(serial===epoch)refreshing=false}
  }
+ empty(inbox,'Carregando conversas…');
  await fetchList();
  if(staff&&selected&&rev===revision&&!threads.some(t=>t.id===selected)){
   const target=selected;
@@ -517,7 +640,20 @@ async function chat(p,history,revision){
  }
  if(rev!==revision)return;
  if(selected&&threads.some(t=>t.id===selected))await openThread(selected);else placeholder();
- if(rev===revision)chatRefresh=setInterval(async()=>{void refreshAiSidebar();if(!me||rev!==revision||document.hidden||busy||routeBusy)return;void staffPhotos?.refresh();try{await fetchList();if(selected)await updateThread()}catch(e){note(error(e))}},5000);
+ if(rev===revision&&typeof watchInbox==='function'){
+  let running=false,again=false;
+  const sync=async()=>{
+   if(!me||rev!==revision||document.hidden)return;
+   if(running){again=true;return}
+   if(busy||routeBusy||fetching||refreshing){clearTimeout(chatRefresh);chatRefresh=setTimeout(sync,500);return}
+   running=true;
+   void refreshAiSidebar();void staffPhotos?.refresh();
+   try{await Promise.all([fetchList(),selected?updateThread():null])}
+   catch(e){if(rev===revision)note(error(e))}
+   finally{running=false;if(again&&rev===revision){again=false;clearTimeout(chatRefresh);chatRefresh=setTimeout(sync,300)}}
+  };
+  closeInbox=watchInbox(sync);
+ }
 }
 const sectorsList=[['FINANCEIRO','Financeiro'],['TECNICO','Técnico'],['SUPORTE','Suporte']];
 
@@ -762,7 +898,7 @@ async function sectors(p){
 // Management permissions are validated by the server on every request, not by this UI flag.
 async function accountApi(action,data={}){
  const session=token;if(!session)throw Error('Entre novamente.');
- const r=await fetch(URL+'/functions/v1/exe-management',{method:'POST',headers:{apikey:KEY,Authorization:'Bearer '+session,'Content-Type':'application/json'},body:JSON.stringify({action,data}),cache:'no-store',signal:AbortSignal.timeout(40000)});
+ const r=await fetch(API_BASE+'/functions/v1/exe-management',{method:'POST',headers:{apikey:KEY,Authorization:'Bearer '+session,'Content-Type':'application/json'},body:JSON.stringify({action,data}),cache:'no-store',signal:AbortSignal.timeout(40000)});
  const x=await r.json().catch(()=>({}));if(!r.ok)throw Error(/cinco usuários|EXE_TEAM_LIMIT/.test(x.message||'')?'Limite de atendentes atingido. Desative um acesso ou solicite um upgrade em Meu plano.':x.message||'Não foi possível concluir ('+r.status+').');return x.data
 }
 async function renderAccessManager(p,tenant,rows,{filter=null,onReload}={}){
@@ -847,3 +983,4 @@ async function prefs(p){
 }
 async function legacy(p){const b=box(p,'Conversas do módulo anterior','Registros existentes do NEXUS/WhatsApp. Nenhum dado foi apagado. A conexão com o novo chat será implementada após validar a Coexy.');const rows=await list('WhatsAppConversation',{select:'id,customerName,phone,status,lastMessageAt',tenantId:'eq.'+me.tenant_id,order:'lastMessageAt.desc.nullslast',limit:'100'});const detail=add(p,'div');table(b,['Cliente','Telefone','Status','Data',''],rows,(r,x)=>{cell(r,x.customerName||'—');cell(r,x.phone);cell(r,x.status);cell(r,dt(x.lastMessageAt));btn(cell(r,''),'Ver mensagens',async()=>{clear(detail);const c=box(detail,x.customerName||x.phone);try{const msgs=await list('WhatsAppMessage',{select:'id,direction,body,createdAt',conversationId:'eq.'+x.id,order:'createdAt.desc',limit:'200'});if(!msgs.length)empty(c,'Nenhuma mensagem.');for(const m of msgs.reverse()){const z=add(c,'article',null,'bubble');add(z,'strong',m.direction==='INBOUND'?'CLIENTE':'ATENDIMENTO');add(z,'div',m.body,'body');add(z,'time',dt(m.createdAt))}}catch(e){add(c,'p',error(e),'error')}})})}
 function profile(p){if(['admin','team'].includes(me.role))staffPhotos?.editor(p,me.user_id,me.display_name);const b=box(p,'Dados da conta','Permissões individuais, determinadas pelo banco de dados.');info(b,'Nome',me.display_name,'neutral');if(isAdmin()){const form=add(b,'form',null,'formgrid');const name=field(form,'Nome exibido do administrador','text',me.display_name,true);name.required=true;name.minLength=2;name.maxLength=100;const saveName=add(form,'button','Salvar nome do perfil','primary wide');saveName.type='submit';form.onsubmit=async e=>{e.preventDefault();saveName.disabled=true;try{const result=await accountApi('profile_name',{tenant_id:me.tenant_id,display_name:name.value.trim()});if(!result?.updated)throw Error('Alteração não confirmada.');me.display_name=result.display_name;buildNav();await render();note('Nome do perfil atualizado.')}catch(err){note(error(err))}finally{saveName.disabled=false}}}info(b,'Acesso',labels[me.role],'neutral');if(me.sector)info(b,'Setor',labelSector(me.sector));const a=add(b,'p','ID da conta: '+me.user_id,'text-wrap');btn(b,'Sair da conta',logout,'ghost');const security=box(p,'Segurança da conta','Altere sua senha pessoal. Use uma senha exclusiva.');const f=add(security,'form',null,'formgrid');const pass=field(f,'Nova senha','password','',true),again=field(f,'Confirmar nova senha','password','',true);for(const input of [pass,again]){input.required=true;input.minLength=12;input.maxLength=72;input.autocomplete='new-password'}const save=add(f,'button','Alterar senha','primary wide');save.type='submit';f.onsubmit=async e=>{e.preventDefault();if(pass.value!==again.value||new TextEncoder().encode(pass.value).length>72){note('Confira as senhas informadas.');return}save.disabled=true;try{await request('/auth/v1/user',{method:'PUT',body:JSON.stringify({password:pass.value})});pass.value=again.value='';note('Senha alterada.')}catch(e){note(error(e))}finally{save.disabled=false}}}
+
