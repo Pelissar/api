@@ -527,7 +527,7 @@ async function chat(p,history,revision){
    if(activeSector!=='all'&&t.sector!==activeSector)return false;
    return [t.customer_name,t.subject,t.phone,t.assigned_name,labelSector(t.sector)].join(' ').toLowerCase().includes(activeSearch)
   });
-  countLabel.textContent=filtered.length+' conversas exibidas';if(!filtered.length){empty(inbox,'Nenhuma conversa nesta fila.');return}
+  countLabel.textContent=filtered.length===1?'1 conversa exibida':filtered.length+' conversas exibidas';if(!filtered.length){empty(inbox,'Nenhuma conversa nesta fila.');return}
   for(const t of filtered){const b=btn(inbox,'',()=>openThread(t.id),'thread'+(selected===t.id?' active':''));const av=add(b,'span',null,'avatar contact-avatar');av.append(icon('profile'));av.setAttribute('aria-label','Contato sem foto disponível');const body=add(b,'div',null,'thread-body');const line=add(body,'div',null,'thread-line');add(line,'strong',staff?t.customer_name:t.subject);add(line,'small',dt(t.updated_at).split(',').at(-1)?.trim()||'');add(body,'small',staff?(t.phone||t.subject):labelSector(t.sector));const meta=add(body,'div',null,'thread-meta');if(staff&&staffPhotos&&t.assigned_to&&!closed(t)){const responsible=staffPhotos.person(meta,t.assigned_to,t.assigned_name||'Atendente');responsible.title='Responsável: '+(t.assigned_name||'Atendente')}else badge(meta,state(t),t.sector==='ATENDIMENTO'?'neutral':claimable(t)?'warn':'');add(meta,'small',t.channel==='whatsapp'?'WhatsApp':'Web','channel-label '+(t.channel==='whatsapp'?'wa':'web'))}
  }
  search.oninput=()=>{activeSearch=search.value.toLowerCase().trim();drawList()};
@@ -542,13 +542,28 @@ async function chat(p,history,revision){
  async function openNew(){
   if(staff)return;selected=null;current=null;epoch++;clear(middle);root.classList.add('thread-open');const b=box(middle,'Novo atendimento','Descreva o que você precisa. O assistente ou a equipe dará continuidade.');const f=add(b,'form',null,'formgrid');const sub=field(f,'Assunto','text','',true),body=field(f,'Sua mensagem','textarea','',true);sub.required=body.required=true;sub.maxLength=200;body.maxLength=6000;const save=add(f,'button','Iniciar conversa','primary wide');save.type='submit';const out=add(f,'p','','statusline wide');f.onsubmit=async e=>{e.preventDefault();save.disabled=true;try{const id=await rpc('luiza_open_thread',{p_subject:sub.value,p_body:body.value});if(!id)throw Error('Atendimento não criado.');filterMode='all';await fetchList();await openThread(id);triggerAi(id)}catch(e){out.textContent=error(e)}finally{save.disabled=false}}
  }
+ // Follow the latest message as the composer or viewport changes size.
+ // Keep the reading position when the operator scrolls back through history.
+ let followLatest=true,lastWidth=0,lastHeight=0;
+ const timelineSize=typeof ResizeObserver==='function'?new ResizeObserver(entries=>{
+  if(rev!==revision)return;
+  for(const {target} of entries)if(target===messagesPanel){
+   lastWidth=target.clientWidth;lastHeight=target.clientHeight;
+   if(followLatest)target.scrollTop=target.scrollHeight;
+  }
+ }):null;
  let windowRows=[],moreHistory=true,bubbles=new Map();
  let messagesPanel,headInfo,compose,sendStatus,ctx,noticeArea,loadMessages,input,internal,submit,suggest,aiProgress;
  async function openThread(id){
   const t=threads.find(x=>x.id===id);if(!t)return;epoch++;refreshing=false;selected=id;current=t;windowRows=[];moreHistory=true;bubbles.clear();signature='';drawList();clear(middle);root.classList.add('thread-open');
   const head=add(middle,'div',null,'chat-head');btn(head,'Voltar',()=>{setDetails(false,false);root.classList.remove('thread-open','focus-chat');focusMode=false;const f=toolsBar?.querySelector('.focus-toggle');if(f){f.textContent='Ampliar conversa';f.setAttribute('aria-pressed','false')}},'mobile-back ghost');const avatar=add(head,'div',null,'avatar contact-avatar');avatar.append(icon('profile'));avatar.setAttribute('aria-label','Contato sem foto disponível');headInfo=add(head,'div',null,'chat-head-info');if(context){detailsButton=btn(head,'Detalhes do contato',()=>setDetails(context.hidden),'ghost context-toggle');detailsButton.setAttribute('aria-controls',context.id);detailsButton.setAttribute('aria-expanded','false')}
   loadMessages=btn(middle,'Carregar mensagens anteriores',async e=>{const b=e.currentTarget;b.disabled=true;try{await updateThread(true)}catch(e){note(error(e))}finally{b.disabled=false}},'ghost load-more');loadMessages.hidden=true;
+  timelineSize?.disconnect();followLatest=true;
   messagesPanel=add(middle,'div',null,'chat-messages');messagesPanel.setAttribute('aria-label','Histórico de mensagens');
+  messagesPanel.addEventListener('scroll',({target})=>{
+   if(target===messagesPanel&&target.clientHeight===lastHeight&&target.clientWidth===lastWidth&&lastHeight)followLatest=target.scrollHeight-target.scrollTop-target.clientHeight<24;
+  },{passive:true});
+  timelineSize?.observe(messagesPanel);
   aiProgress=add(middle,'div',null,'ai-progress');aiProgress.hidden=true;aiProgress.setAttribute('role','status');
   noticeArea=add(middle,'div',null,'conversation-notice');
   compose=add(middle,'form',null,'composer');input=add(compose,'textarea');input.placeholder='Escreva uma mensagem';input.maxLength=6000;input.required=true;input.setAttribute('aria-label','Mensagem');internal=staff?check(compose,'Nota interna',false):null;
@@ -567,7 +582,7 @@ async function chat(p,history,revision){
   clear(noticeArea);
   const owner=owns(t),canClaim=claimable(t);
   compose.hidden=closed(t)||(staff&&!owner)||(!staff&&t.channel!=='web');
-  if(staff&&owner&&t.channel==='whatsapp'){if(internal)internal.disabled=false;if(suggest)suggest.hidden=false;submit.textContent='Enviar mensagem';input.placeholder='Escreva sua resposta';add(noticeArea,'p','O texto será enviado pelo WhatsApp somente dentro da janela de 24 horas. Consulte as movimentações para confirmar o envio.','sub')}
+  if(staff&&owner&&t.channel==='whatsapp'){if(internal)internal.disabled=false;if(suggest)suggest.hidden=false;submit.textContent='Enviar mensagem';input.placeholder='Escreva sua resposta';add(noticeArea,'p','WhatsApp · Envio apenas na janela de 24 h. Confira o envio nas movimentações.','sub')}
   else if(staff&&owner){if(internal)internal.disabled=false;if(suggest)suggest.hidden=false;submit.textContent='Enviar mensagem'}
   if(staff&&isAdmin()&&!closed(t)&&t.sector==='ATENDIMENTO'&&!t.assigned_to){const line=add(noticeArea,'div',null,'claim-banner');add(line,'strong',assistantName+' está no controle da conversa');btn(line,'Pausar IA e assumir',()=>route('admin_takeover'),'primary')}
   else if(canClaim){const line=add(noticeArea,'div',null,'claim-banner');add(line,'strong','Aguardando seu setor · assistente disponível');btn(line,'Assumir conversa',()=>route('claim'),'primary')}
@@ -664,7 +679,8 @@ async function chat(p,history,revision){
    catch(e){if(rev===revision)note(error(e))}
    finally{running=false;if(again&&rev===revision){again=false;clearTimeout(chatRefresh);chatRefresh=setTimeout(sync,300)}}
   };
-  closeInbox=watchInbox(sync);
+  const stopInbox=watchInbox(sync);
+  closeInbox=()=>{timelineSize?.disconnect();stopInbox()};
  }
 }
 const sectorsList=[['FINANCEIRO','Financeiro'],['TECNICO','Técnico'],['SUPORTE','Suporte']];

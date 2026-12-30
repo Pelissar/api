@@ -195,3 +195,75 @@ body[data-exe-surface] .exe-mfa-panel .exe-mfa-qr { max-width:calc(100% - 20px);
 .pix-grid small{display:block;color:var(--muted);margin-bottom:6px}
 .pix-value{font:600 15px/1.6 ui-monospace,monospace;user-select:all;margin:12px 0}
 .pix-proof{display:block;width:100%;max-width:100%;height:auto;border:1px solid var(--line);border-radius:10px}
+
+/* Inbox and history: reserve vertical space for the message timeline. */
+body[data-exe-surface="operations"] .chat-active {
+  .main {padding:10px clamp(8px,1vw,18px)}
+  .top {align-items:center;padding-bottom:0;margin-bottom:8px;border:none}
+  .top h1 {font-size:clamp(18px,1.6vw,24px);margin:0;line-height:1.2}
+  .top #subtitle {display:none}
+  #notice {padding:4px 10px;margin:0 0 6px;max-height:12dvh;overflow:auto;font-size:12px}
+  .workspace-tools {padding-bottom:6px}
+  .workspace-tools button {min-height:28px;padding:4px 9px}
+  .chat-metrics .metric-card {min-height:0;padding:5px 9px}
+  .chat-metrics .metric {font-size:18px}
+  .chat-metrics .metric-icon {display:none}
+  .chat-layout {grid-template-rows:minmax(0,1fr)}
+  .inbox-col {padding:10px;gap:7px;overflow-y:auto}
+  .inbox {min-height:72px}
+  .conversation-col {container-type:inline-size;overflow-y:auto}
+  .chat-head {min-height:54px;padding:7px 13px;gap:9px}
+  .chat-head-info {display:grid;grid-template-columns:minmax(0,1fr) auto;align-items:center;column-gap:12px}
+  .chat-head-info h2,.chat-head-info small {margin:0;grid-column:1}
+  .chat-head-info .exe-staff-person {grid-area:1/2/3/3;margin:0;max-width:160px;overflow:hidden}
+  .chat-head button {padding:6px 10px;min-height:32px}
+  .chat-messages {padding:12px clamp(10px,2vw,26px);gap:8px;min-height:90px}
+  .chat-messages .bubble {padding:8px 12px}
+  .conversation-notice:not(:empty) {display:flex;align-items:center;flex-wrap:wrap;gap:6px 12px;padding:6px 12px}
+  .conversation-notice>p {flex:1 1 270px;padding:0;line-height:1.35}
+  .owner-quick-actions {padding:0;gap:6px}
+  .owner-quick-actions button {padding:5px 8px}
+  .claim-banner {width:100%;padding:0}
+  .composer {display:flex;flex-wrap:wrap;align-items:center;gap:6px 12px;padding:9px 12px;max-height:none;overflow:visible}
+  .composer textarea {flex:1 0 100%;width:100%;min-height:46px;height:50px;line-height:1.35;padding:6px 10px;max-height:clamp(64px,18dvh,160px)}
+  .composer .check {gap:6px;font-size:12px;white-space:nowrap;min-height:30px}
+  .composer .quick-replies {align-items:center;gap:4px}
+  .composer .quick-replies button {font-size:12px;min-height:30px;padding:4px 7px}
+  .composer .actions {display:flex;gap:6px;margin:0 0 0 auto;align-items:center}
+  .composer .actions button {min-height:35px;padding:6px 11px;font-size:13px}
+  .composer .statusline {flex-basis:100%;margin:0;line-height:1.3}
+  .composer .statusline:empty {display:none}
+}
+@container (max-width:680px) {
+  #shell.chat-active .conversation-notice {gap:4px;padding:5px 8px}
+  #shell.chat-active .conversation-notice>p {font-size:11px}
+  #shell.chat-active .composer {padding:7px 8px;gap:5px 8px}
+  #shell.chat-active .composer .actions {flex:1 0 100%;justify-content:space-between}
+  #shell.chat-active .composer .actions button {padding:6px 8px;font-size:12px}
+  #shell.chat-active .chat-head {padding:6px 8px;gap:6px}
+  #shell.chat-active .chat-head-info {display:block}
+  #shell.chat-active .chat-head-info .exe-staff-person {font-size:11px;display:flex;max-width:100%;height:17px}
+  #shell.chat-active .chat-head-info .exe-staff-avatar {height:16px;width:16px}
+  #shell.chat-active .chat-head button {padding:5px 7px;font-size:11px;white-space:normal;max-width:86px}
+}
+@container (max-width:415px) {
+  #shell.chat-active .chat-head>.avatar {display:none}
+  #shell.chat-active .composer .quick-replies button {font-size:11px;padding:4px}
+  #shell.chat-active .composer .check {font-size:11px;gap:3px}
+  #shell.chat-active .owner-quick-actions {width:100%;flex-wrap:nowrap}
+  #shell.chat-active .owner-quick-actions button {flex:1;font-size:11px;padding:4px 2px}
+}
+@media (max-width:1060px), (max-height:730px) {
+  #shell.chat-active #breadcrumb {display:none}
+}
+@media (max-height:540px) {
+  #shell.chat-active .main {padding-block:4px;overflow:auto}
+  #shell.chat-active #content {min-height:360px;overflow:auto}
+  #shell.chat-active .chat-layout {min-height:310px}
+  #shell.chat-active .composer textarea {height:40px;min-height:40px}
+}
+@container (max-width:305px) {
+  #shell.chat-active .composer {padding-inline:5px;column-gap:4px}
+  #shell.chat-active .composer .actions button {font-size:11px;padding-inline:5px}
+  #shell.chat-active .quick-replies {gap:2px}
+}
